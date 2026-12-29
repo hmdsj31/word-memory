@@ -1,0 +1,3006 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>英语单词记忆</title>
+<!-- PWA：可安装到主屏幕；同目录下的 manifest.webmanifest、sw.js、icons/ 与离线缓存配合使用 -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f6fed">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root {
+  --accent: #2f6fed;
+  --accent-weak: #eaf1ff;
+  --danger: #d93025;
+  --bg: #f6f7f9;
+  --card: #ffffff;
+  --text: #1f2329;
+  --muted: #8a919f;
+  --border: #e5e8ee;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  background: var(--bg); color: var(--text);
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+  font-size: 15px; line-height: 1.5;
+}
+input, textarea { -webkit-user-select: text; user-select: text; font-family: inherit; font-size: 15px; }
+button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.table-wrap { overscroll-behavior: contain; }
+
+.view { display: none; }
+.view.active { display: flex; flex-direction: column; min-height: 100%; }
+
+/* ===== 通用按钮 ===== */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--card); color: var(--text); font-size: 15px; cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.btn:active { background: var(--accent-weak); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:active { background: #2559c4; }
+.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-danger:active { background: #b3261e; }
+.btn-ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ===== 顶部控制栏 ===== */
+.bar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px;
+  background: var(--card); border-bottom: 1px solid var(--border);
+}
+.btn-back { flex: 0 0 auto; min-width: 64px; }
+.bar-title { flex: 1 1 auto; text-align: center; font-weight: 600; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-actions { flex: 0 0 auto; display: flex; gap: 6px; }
+.sort-btn { min-width: 60px; }
+.sort-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* ===== 表格区 ===== */
+.table-wrap { flex: 1 1 auto; overflow-y: auto; padding: 8px 10px 16px; }
+table.list { width: 100%; max-width: 900px; margin: 0 auto; border-collapse: separate; border-spacing: 0; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+table.list th {
+  position: sticky; top: 0; z-index: 1;
+  background: #fafbfc; color: var(--muted); font-weight: 600; font-size: 13px;
+  text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border);
+}
+table.list td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; text-align: left; }
+table.list tr:last-child td { border-bottom: none; }
+.cell { overflow-wrap: anywhere; word-break: break-word; }
+.clamp3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mono { font-family: var(--mono); font-weight: 600; }
+.badge-abbr {
+  display: inline-block; font-size: 11px; font-weight: 600; color: var(--accent);
+  background: var(--accent-weak); border-radius: 6px; padding: 1px 6px; margin-left: 6px;
+  vertical-align: 1px; font-family: inherit;
+}
+.cell-pressing { background: var(--accent-weak) !important; }
+tr.row-selected td { background: #fff6e0; }
+tr.row-reading td { background: #e3f0ff; }
+.btn.read-playing { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* ===== 底部工具栏 ===== */
+.toolbar {
+  position: sticky; bottom: 0; z-index: 20;
+  display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: var(--card); border-top: 1px solid var(--border);
+}
+.toolbar .btn { flex: 1 1 auto; }
+.del-check { width: 40px; }
+
+/* ===== 首页 ===== */
+.home-head { padding: 28px 16px 8px; text-align: center; }
+.home-head h1 { font-size: 24px; font-weight: 700; }
+.home-sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.home-cards { display: grid; grid-template-columns: 1fr; gap: 12px; padding: 12px 16px; max-width: 900px; width: 100%; margin: 0 auto; }
+.card {
+  display: flex; flex-direction: column; gap: 4px; text-align: left;
+  background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+  padding: 18px; cursor: pointer; min-height: 44px;
+  box-shadow: 0 1px 2px rgba(31,35,41,.04);
+  transition: box-shadow .15s, border-color .15s;
+}
+.card:active { border-color: var(--accent); box-shadow: 0 2px 8px rgba(47,111,237,.12); }
+.card-title { font-size: 18px; font-weight: 700; }
+.card-sub { color: var(--muted); font-size: 14px; }
+.data-panel { max-width: 900px; width: 100%; margin: 8px auto 24px; padding: 0 16px; }
+.data-panel h2 { font-size: 15px; color: var(--muted); font-weight: 600; margin: 16px 0 8px; }
+.data-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* ===== 空状态 ===== */
+.empty { max-width: 900px; margin: 24px auto; text-align: center; color: var(--muted); background: var(--card); border: 1px dashed var(--border); border-radius: 12px; padding: 40px 20px; }
+.empty .empty-title { font-size: 17px; color: var(--text); margin-bottom: 6px; }
+.empty .btn { margin: 12px 4px 0; }
+
+/* ===== 弹窗 ===== */
+.modal-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(15,20,30,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal { background: var(--card); border-radius: 14px; width: 100%; max-width: 560px; max-height: 86vh; display: flex; flex-direction: column; box-shadow: 0 8px 32px rgba(0,0,0,.18); }
+.modal-head { padding: 14px 16px 8px; font-size: 17px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+.modal-close { border: none; background: none; font-size: 22px; color: var(--muted); cursor: pointer; min-width: 40px; min-height: 40px; line-height: 1; }
+.modal-body { padding: 8px 16px; overflow-y: auto; }
+.modal-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 8px; justify-content: flex-end; }
+.modal-foot .btn { flex: 0 1 auto; }
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.field input, .field textarea {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+  background: #fff; color: var(--text); outline: none; min-height: 44px;
+}
+.field textarea { min-height: 96px; resize: vertical; }
+.field input:focus, .field textarea:focus { border-color: var(--accent); }
+.field .err { color: var(--danger); font-size: 12px; margin-top: 3px; }
+.field.invalid input, .field.invalid textarea { border-color: var(--danger); }
+.modal-body .modal-desc { color: var(--muted); font-size: 14px; margin-bottom: 12px; white-space: pre-line; }
+
+/* ===== 批量新增动态行 ===== */
+.batch-row { display: grid; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; background: #fafbfc; }
+.batch-row input { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; outline: none; min-height: 40px; }
+.batch-row input:focus { border-color: var(--accent); }
+.batch-row input.invalid { border-color: var(--danger); }
+.batch-row-abbr { grid-template-columns: 1fr 1.2fr 1.4fr; }
+.batch-row-word { grid-template-columns: 1fr 1.2fr; }
+
+/* ===== 导入向导 ===== */
+.wiz-steps { display: flex; gap: 4px; padding: 4px 16px 10px; }
+.wiz-step { flex: 1; height: 4px; border-radius: 2px; background: var(--border); }
+.wiz-step.on { background: var(--accent); }
+.radio-line { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 14px; }
+.field select { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; min-height: 44px; font-size: 15px; }
+.dup-choice.chosen { background: var(--accent); border-color: var(--accent); color: #fff; }
+.wiz-preview { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0 12px; }
+.wiz-preview th, .wiz-preview td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+.wiz-preview th { background: #fafbfc; color: var(--muted); }
+.dup-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; }
+.dup-row .dup-key { font-family: var(--mono); font-weight: 600; flex: 1 1 100%; }
+.dup-row .btn { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+.dup-tag { font-size: 12px; color: var(--muted); }
+.import-result { padding: 12px; border-radius: 10px; background: #f0f9f0; margin-bottom: 12px; }
+.import-result .fail-item { color: var(--danger); font-size: 13px; margin-top: 4px; }
+
+/* ===== 聚焦模式（混搭页） ===== */
+.focus-hint { display: none; text-align: center; padding: 8px 12px; background: var(--accent-weak); color: var(--accent); font-size: 13px; font-weight: 600; }
+.focus-hint.on { display: block; }
+.focus-row td { background: var(--card) !important; border: 2px solid var(--accent) !important; border-radius: 14px; padding: 18px 16px !important; }
+.focus-full { margin-top: 10px; font-size: 20px; font-weight: 700; color: var(--accent); overflow-wrap: anywhere; }
+.row-hidden { display: none; }
+
+/* ===== Toast ===== */
+#toast-root { position: fixed; left: 0; right: 0; bottom: 90px; z-index: 99; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.toast { background: rgba(31,35,41,.92); color: #fff; padding: 10px 18px; border-radius: 20px; font-size: 14px; max-width: 86vw; box-shadow: 0 4px 16px rgba(0,0,0,.2); transition: opacity .3s; }
+.toast-warn { background: rgba(180,83,9,.95); }
+.toast-out { opacity: 0; }
+
+/* ===== 自测 ===== */
+#selftest-root { padding: 16px; font-family: var(--mono); font-size: 13px; background: #0f1419; color: #d7dde5; white-space: pre-wrap; }
+#selftest-root .tf.pass { color: #7ee2a0; }
+#selftest-root .tf.fail { color: #ff7a7a; }
+#selftest-root .summary { font-weight: 700; font-size: 16px; color: #fff; margin-top: 8px; }
+
+@media (min-width: 768px) {
+  .home-cards { grid-template-columns: repeat(3, 1fr); }
+  .data-btns { grid-template-columns: repeat(5, 1fr); }
+  .table-wrap { padding: 12px 24px 24px; }
+  .batch-row-abbr { grid-template-columns: 1fr 1.2fr 1.6fr; }
+  body { font-size: 16px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ==================== 首页 ==================== -->
+<section class="view active" id="view-home">
+  <header class="home-head">
+    <h1>英语单词记忆</h1>
+    <div class="home-sub">个人词库 · 本地保存 · 完全离线</div>
+  </header>
+  <div class="home-cards">
+    <button class="card" data-goto="abbr">
+      <span class="card-title">英语缩写</span>
+      <span class="card-sub" id="card-abbr-count">共 0 条</span>
+    </button>
+    <button class="card" data-goto="word">
+      <span class="card-title">英语单词</span>
+      <span class="card-sub" id="card-word-count">共 0 条</span>
+    </button>
+    <button class="card" data-goto="mix">
+      <span class="card-title">混搭</span>
+      <span class="card-sub" id="card-mix-count">共 0 条</span>
+    </button>
+  </div>
+  <div class="data-panel">
+    <h2>数据管理</h2>
+    <div class="data-btns">
+      <button class="btn btn-primary" id="btn-import">导入数据</button>
+      <button class="btn" id="btn-export-json">导出备份</button>
+      <button class="btn" id="btn-export-csv">导出 CSV</button>
+      <button class="btn" id="btn-template">下载导入模板</button>
+      <button class="btn" id="btn-restore">恢复备份</button>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 英语缩写 ==================== -->
+<section class="view" id="view-abbr">
+  <header class="bar">
+    <button class="btn btn-back js-back">← 返回</button>
+    <div class="bar-title">英语缩写</div>
+    <div class="bar-actions">
+      <button class="btn sort-btn" id="sort-asc-abbr">正序</button>
+      <button class="btn sort-btn" id="sort-shuffle-abbr">乱序</button>
+    </div>
+  </header>
+  <div class="table-wrap" id="wrap-abbr"></div>
+  <footer class="toolbar" id="toolbar-abbr"></footer>
+</section>
+
+<!-- ==================== 英语单词 ==================== -->
+<section class="view" id="view-word">
+  <header class="bar">
+    <button class="btn btn-back js-back">← 返回</button>
+    <div class="bar-title">英语单词</div>
+    <div class="bar-actions">
+      <button class="btn sort-btn" id="sort-asc-word">正序</button>
+      <button class="btn sort-btn" id="sort-shuffle-word">乱序</button>
+    </div>
+  </header>
+  <div class="table-wrap" id="wrap-word"></div>
+  <footer class="toolbar" id="toolbar-word"></footer>
+</section>
+
+<!-- ==================== 混搭 ==================== -->
+<section class="view" id="view-mix">
+  <header class="bar">
+    <button class="btn btn-back js-back">← 返回</button>
+    <div class="bar-title">混搭</div>
+    <div class="bar-actions">
+      <button class="btn sort-btn" id="sort-asc-mix">正序</button>
+      <button class="btn sort-btn" id="sort-shuffle-mix">乱序</button>
+    </div>
+  </header>
+  <div class="focus-hint" id="focus-hint">长按此行返回完整列表</div>
+  <div class="table-wrap" id="wrap-mix"></div>
+  <footer class="toolbar" id="toolbar-mix"></footer>
+</section>
+
+<input type="file" id="file-input" accept=".xlsx,.csv,.json" hidden>
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<div id="selftest-root"></div>
+
+<script>
+'use strict';
+/* ============================================================
+ * 英语单词记忆 —— 单文件应用
+ * 结构：工具 → 数据层 → 导航 → 渲染 → 交互 → 弹窗 → 导入导出 → 预留扩展 → 自测
+ * ============================================================ */
+window.__WM = {}; var WM = window.__WM;
+WM.VERSION = 1;
+WM.STORAGE_KEY = 'wordmem.v1';
+
+/* ==================== 工具函数 ==================== */
+function $(id) { return document.getElementById(id); }
+function el(tag, attrs) {
+  var n = document.createElement(tag);
+  if (attrs) for (var k in attrs) {
+    if (k === 'class') n.className = attrs[k];
+    else if (k === 'html') n.innerHTML = attrs[k];
+    else n.setAttribute(k, attrs[k]);
+  }
+  for (var i = 2; i < arguments.length; i++) {
+    var c = arguments[i];
+    if (c == null) continue;
+    n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+  }
+  return n;
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function uid() {
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function showToast(msg, type) {
+  var t = el('div', { class: 'toast' + (type ? ' toast-' + type : '') }, msg);
+  $('toast-root').appendChild(t);
+  setTimeout(function () { t.classList.add('toast-out'); setTimeout(function () { t.remove(); }, 320); }, 2400);
+}
+
+/* ==================== 数据层 ==================== */
+/* 单一数据源：{ version, abbreviations: [{id,abbr,zh,full}], words: [{id,word,zh}] }
+ * 每次写操作立即持久化到 localStorage。 */
+var Store = {
+  _cache: null,
+  init: function () {
+    this._cache = this._read();
+    return this._cache;
+  },
+  _read: function () {
+    var raw;
+    try { raw = localStorage.getItem(WM.STORAGE_KEY); } catch (e) { raw = null; }
+    if (raw == null || raw === '') return { version: WM.VERSION, abbreviations: [], words: [] };
+    try {
+      var d = JSON.parse(raw);
+      if (!d || !Array.isArray(d.abbreviations) || !Array.isArray(d.words)) throw new Error('bad shape');
+      d.version = WM.VERSION;
+      return d;
+    } catch (e) {
+      WM.dataRecovered = true;
+      return { version: WM.VERSION, abbreviations: [], words: [] };
+    }
+  },
+  _write: function () {
+    localStorage.setItem(WM.STORAGE_KEY, JSON.stringify(this._cache));
+  },
+  data: function () { return this._cache; },
+  counts: function () {
+    return {
+      abbr: this._cache.abbreviations.length,
+      word: this._cache.words.length,
+      mix: this._cache.abbreviations.length + this._cache.words.length
+    };
+  },
+  addAbbrs: function (list) {
+    var arr = this._cache.abbreviations, created = [];
+    for (var i = 0; i < list.length; i++) {
+      var e = { id: uid(), abbr: String(list[i].abbr).toUpperCase(), zh: String(list[i].zh), full: String(list[i].full) };
+      arr.push(e); created.push(e);
+    }
+    this._write();
+    return created;
+  },
+  addWords: function (list) {
+    var arr = this._cache.words, created = [];
+    for (var i = 0; i < list.length; i++) {
+      var e = { id: uid(), word: String(list[i].word), zh: String(list[i].zh) };
+      arr.push(e); created.push(e);
+    }
+    this._write();
+    return created;
+  },
+  updateAbbr: function (id, patch) {
+    var e = this._find(this._cache.abbreviations, id);
+    if (!e) return false;
+    if ('abbr' in patch) e.abbr = patch.abbr;
+    if ('zh' in patch) e.zh = patch.zh;
+    if ('full' in patch) e.full = patch.full;
+    this._write();
+    return true;
+  },
+  updateWord: function (id, patch) {
+    var e = this._find(this._cache.words, id);
+    if (!e) return false;
+    if ('word' in patch) e.word = patch.word;
+    if ('zh' in patch) e.zh = patch.zh;
+    this._write();
+    return true;
+  },
+  removeAbbrs: function (ids) {
+    var set = {};
+    for (var i = 0; i < ids.length; i++) set[ids[i]] = true;
+    var before = this._cache.abbreviations.length;
+    this._cache.abbreviations = this._cache.abbreviations.filter(function (x) { return !set[x.id]; });
+    var removed = before - this._cache.abbreviations.length;
+    if (removed) this._write();
+    return removed;
+  },
+  removeWords: function (ids) {
+    var set = {};
+    for (var i = 0; i < ids.length; i++) set[ids[i]] = true;
+    var before = this._cache.words.length;
+    this._cache.words = this._cache.words.filter(function (x) { return !set[x.id]; });
+    var removed = before - this._cache.words.length;
+    if (removed) this._write();
+    return removed;
+  },
+  findAbbr: function (abbr) {
+    for (var i = 0; i < this._cache.abbreviations.length; i++) {
+      if (this._cache.abbreviations[i].abbr === abbr) return this._cache.abbreviations[i];
+    }
+    return null;
+  },
+  findWord: function (word) {
+    for (var i = 0; i < this._cache.words.length; i++) {
+      if (this._cache.words[i].word === word) return this._cache.words[i];
+    }
+    return null;
+  },
+  _find: function (arr, id) {
+    for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i];
+    return null;
+  },
+  exportJSON: function () {
+    var d = this._cache;
+    return JSON.parse(JSON.stringify({
+      app: 'word-memory', version: WM.VERSION,
+      exportedAt: new Date().toISOString(),
+      abbreviations: d.abbreviations, words: d.words
+    }));
+  },
+  importJSON: function (obj) {
+    if (!obj || typeof obj !== 'object') throw new Error('备份文件内容无效');
+    if (!Array.isArray(obj.abbreviations) || !Array.isArray(obj.words)) throw new Error('备份文件缺少必要的数据字段');
+    var okAbbr = obj.abbreviations.every(function (e) { return e && typeof e.abbr === 'string' && typeof e.zh === 'string' && typeof e.full === 'string'; });
+    var okWord = obj.words.every(function (e) { return e && typeof e.word === 'string' && typeof e.zh === 'string'; });
+    if (!okAbbr || !okWord) throw new Error('备份文件中存在格式不正确的条目');
+    this._cache = {
+      version: WM.VERSION,
+      abbreviations: obj.abbreviations.map(function (e) { return { id: (e.id && typeof e.id === 'string') ? e.id : uid(), abbr: e.abbr, zh: e.zh, full: e.full }; }),
+      words: obj.words.map(function (e) { return { id: (e.id && typeof e.id === 'string') ? e.id : uid(), word: e.word, zh: e.zh }; })
+    };
+    this._write();
+  },
+  reset: function () {
+    localStorage.removeItem(WM.STORAGE_KEY);
+    WM.dataRecovered = false;
+    this._cache = { version: WM.VERSION, abbreviations: [], words: [] };
+  }
+};
+WM.Store = Store;
+
+/* ==================== 导航与状态 ==================== */
+var state = {
+  view: 'home',
+  sort: { abbr: 'asc', word: 'asc', mix: 'asc' },   // asc | shuffle（仅会话内记忆，刷新回 asc）
+  order: { abbr: null, word: null, mix: null },     // shuffle 模式下的 id 顺序（null = asc 实时排序）
+  delMode: { abbr: false, word: false },
+  selected: new Set(),                               // 删除模式勾选的 id 集合
+  mixFocusId: null,                                  // 混搭聚焦的条目 id（null = 正常列表）
+  readSel: { abbr: null, word: null, mix: null }     // 各模块页的朗读选中行 id（单选起始行）
+};
+
+function goto(view) {
+  if (Reader.isActive() && Reader.view !== view) Reader.stop(); // 切页自动停止朗读
+  state.view = view;
+  if (view !== 'mix') state.mixFocusId = null; // 离开混搭页时退出聚焦
+  ['home', 'abbr', 'word', 'mix'].forEach(function (v) {
+    $('view-' + v).classList.toggle('active', v === view);
+  });
+  renderCurrent();
+}
+
+/* ==================== 渲染 ==================== */
+var TABLE_SPEC = {
+  abbr: {
+    cols: [
+      { key: 'abbr', label: '英文缩写', w: 25, mono: true },
+      { key: 'zh', label: '中文释义', w: 35 },
+      { key: 'full', label: '英文原文', w: 40 }
+    ]
+  },
+  word: {
+    cols: [
+      { key: 'word', label: '英文原文', w: 45 },
+      { key: 'zh', label: '中文释义', w: 55 }
+    ]
+  }
+};
+
+function renderCurrent() {
+  if (state.view === 'home') renderHome();
+  else if (state.view === 'mix') renderMix();
+  else { renderToolbar(state.view); renderTable(state.view); }
+}
+
+function renderHome() {
+  var c = Store.counts();
+  $('card-abbr-count').textContent = '共 ' + c.abbr + ' 条';
+  $('card-word-count').textContent = '共 ' + c.word + ' 条';
+  $('card-mix-count').textContent = '共 ' + c.mix + ' 条';
+}
+
+/* ---- 排序 ---- */
+function firstColValue(item) { return item.kind === 'abbr' ? item.entry.abbr : item.entry.word; }
+function ascCompare(a, b) {
+  return String(firstColValue(a)).toLowerCase().localeCompare(String(firstColValue(b)).toLowerCase(), 'en');
+}
+function mergeMixItems() {
+  return Store.data().abbreviations.map(function (e) { return { kind: 'abbr', entry: e }; })
+    .concat(Store.data().words.map(function (e) { return { kind: 'word', entry: e }; }));
+}
+/* 当前视图的展示条目（含排序）：asc = 每次实时按第一列字典序；shuffle = 按 state.order 的 id 顺序 */
+function orderedItems(view) {
+  var items, i;
+  if (view === 'abbr') items = Store.data().abbreviations.map(function (e) { return { kind: 'abbr', entry: e }; });
+  else if (view === 'word') items = Store.data().words.map(function (e) { return { kind: 'word', entry: e }; });
+  else items = mergeMixItems();
+  if (state.sort[view] === 'asc') { items.sort(ascCompare); return items; }
+  var order = state.order[view] || [];
+  var byId = {};
+  items.forEach(function (it) { byId[it.entry.id] = it; });
+  var out = [];
+  order.forEach(function (id) { if (byId[id]) out.push(byId[id]); });
+  items.forEach(function (it) { if (order.indexOf(it.entry.id) < 0) out.push(it); }); // 新数据追加到末尾
+  state.order[view] = out.map(function (it) { return it.entry.id; });
+  return out;
+}
+function applyAsc(view) { state.sort[view] = 'asc'; state.order[view] = null; renderCurrent(); }
+function applyShuffle(view) {
+  var items = orderedItems(view);
+  for (var i = items.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var tmp = items[i]; items[i] = items[j]; items[j] = tmp;
+  }
+  state.sort[view] = 'shuffle';
+  state.order[view] = items.map(function (it) { return it.entry.id; });
+  renderCurrent();
+}
+function updateSortButtons(view) {
+  $('sort-asc-' + view).classList.toggle('active', state.sort[view] === 'asc');
+  $('sort-shuffle-' + view).classList.toggle('active', state.sort[view] === 'shuffle');
+}
+function toggleRowSelection(view, id) {
+  state.readSel[view] = state.readSel[view] === id ? null : id;
+  applyRowSelectionClass(view);
+}
+function applyRowSelectionClass(view) {
+  var wrap = $('wrap-' + view);
+  if (!wrap) return;
+  var selId = state.readSel[view];
+  wrap.querySelectorAll('tr[data-id]').forEach(function (tr) {
+    tr.classList.toggle('row-selected', tr.getAttribute('data-id') === selId);
+  });
+}
+function reapplyReadingHighlight(view) {
+  if (Reader.isActive() && Reader.view === view && Reader.itemId) highlightReadingRow(Reader.itemId);
+}
+
+/* ---- 长按系统（500ms / 10px 容差 / 震动反馈，触屏与鼠标统一） ---- */
+function attachLongPress(target, onTrigger) {
+  var timer = null, sx = 0, sy = 0;
+  target.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0) return;
+    sx = e.clientX; sy = e.clientY;
+    timer = setTimeout(function () {
+      var tr = target.closest ? target.closest('tr') : null;
+      if (tr) tr._lpFired = true; // 长按触发后抑制随之而来的 click（避免误切换选行）
+      target.classList.add('cell-pressing');
+      if (navigator.vibrate) { try { navigator.vibrate(20); } catch (err) {} }
+      onTrigger();
+    }, 500);
+  });
+  target.addEventListener('pointermove', function (e) {
+    if (timer && (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10)) { clearTimeout(timer); timer = null; }
+  });
+  function cancel() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    target.classList.remove('cell-pressing');
+  }
+  target.addEventListener('pointerup', cancel);
+  target.addEventListener('pointercancel', cancel);
+  target.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+}
+
+/* ---- 列表渲染 ---- */
+function emptyState(view) {
+  var isAbbr = view === 'abbr';
+  var box = el('div', { class: 'empty' },
+    el('div', { class: 'empty-title' }, isAbbr ? '还没有缩写条目' : '还没有单词条目'),
+    el('div', null, '可以手动新增，或从 Excel / CSV 批量导入'));
+  var bAdd = el('button', { class: 'btn btn-primary', type: 'button' }, '＋ 手动新增');
+  bAdd.addEventListener('click', function () { openBatchAdd(view); });
+  var bImp = el('button', { class: 'btn', type: 'button' }, '导入数据');
+  bImp.addEventListener('click', openImportWizard);
+  box.appendChild(bAdd);
+  box.appendChild(bImp);
+  return box;
+}
+function renderTable(view) {
+  var spec = TABLE_SPEC[view];
+  var wrap = $('wrap-' + view);
+  wrap.innerHTML = '';
+  updateSortButtons(view);
+  var items = orderedItems(view);
+  if (!items.length) { wrap.appendChild(emptyState(view)); return; }
+  var table = el('table', { class: 'list' });
+  var colg = el('colgroup');
+  if (state.delMode[view]) colg.appendChild(el('col', { style: 'width:40px' }));
+  spec.cols.forEach(function (c) { colg.appendChild(el('col', { style: 'width:' + c.w + '%' })); });
+  table.appendChild(colg);
+  var thead = el('thead');
+  var trh = el('tr');
+  if (state.delMode[view]) trh.appendChild(el('th', { class: 'del-check' }, ''));
+  spec.cols.forEach(function (c) { trh.appendChild(el('th', null, c.label)); });
+  thead.appendChild(trh);
+  table.appendChild(thead);
+  var tbody = el('tbody');
+  items.forEach(function (it) {
+    var tr = el('tr', { 'data-id': it.entry.id, 'data-kind': it.kind });
+    if (state.delMode[view]) {
+      var tdchk = el('td', { class: 'del-check' });
+      var cb = el('input', { type: 'checkbox' });
+      cb.checked = state.selected.has(it.entry.id);
+      cb.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (cb.checked) state.selected.add(it.entry.id); else state.selected.delete(it.entry.id);
+        updateDelCount(view);
+      });
+      tdchk.appendChild(cb);
+      tr.appendChild(tdchk);
+      tr.addEventListener('click', function () {
+        cb.checked = !cb.checked;
+        if (cb.checked) state.selected.add(it.entry.id); else state.selected.delete(it.entry.id);
+        updateDelCount(view);
+      });
+    }
+    spec.cols.forEach(function (c) {
+      var td = el('td', { 'data-key': c.key, 'data-id': it.entry.id, 'data-kind': it.kind });
+      td.appendChild(el('div', { class: 'cell clamp3' + (c.mono ? ' mono' : '') }, it.entry[c.key]));
+      if (!state.delMode[view]) {
+        attachLongPress(td, function () { openCellEditor(view, it.kind, it.entry, c.key); });
+      }
+      tr.appendChild(td);
+    });
+    if (!state.delMode[view]) {
+      tr.addEventListener('click', function (e) {
+        if (tr._lpFired) { tr._lpFired = false; return; } // 长按后抑制
+        toggleRowSelection(view, it.entry.id);
+      });
+    }
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  applyRowSelectionClass(view);
+  reapplyReadingHighlight(view);
+}
+
+/* ---- 底部工具栏 ---- */
+function renderToolbar(view) {
+  var tb = $('toolbar-' + view);
+  tb.innerHTML = '';
+  if (state.delMode[view]) {
+    var bAll = el('button', { class: 'btn', id: 'tb-sel-all-' + view, type: 'button' }, '全选');
+    var bDel = el('button', { class: 'btn btn-danger', id: 'tb-del-' + view, type: 'button' }, '删除所选(0)');
+    var bCancel = el('button', { class: 'btn', id: 'tb-cancel-' + view, type: 'button' }, '取消');
+    bAll.addEventListener('click', function () {
+      var items = orderedItems(view);
+      var all = items.every(function (it) { return state.selected.has(it.entry.id); });
+      state.selected.clear();
+      if (!all) items.forEach(function (it) { state.selected.add(it.entry.id); });
+      renderTable(view);
+      updateDelCount(view);
+    });
+    bDel.addEventListener('click', function () {
+      var n = state.selected.size;
+      if (!n) { showToast('请先勾选要删除的条目', 'warn'); return; }
+      confirmModal({
+        title: '确认删除',
+        message: '将删除 ' + n + ' 条' + (view === 'abbr' ? '缩写' : '单词') + '，此操作无法撤销。确定删除？',
+        okLabel: '确定删除',
+        danger: true,
+        onOk: function () {
+          var ids = Array.from(state.selected);
+          var removed = view === 'abbr' ? Store.removeAbbrs(ids) : Store.removeWords(ids);
+          state.selected.clear();
+          showToast('已删除 ' + removed + ' 条');
+          renderCurrent();
+        }
+      });
+    });
+    bCancel.addEventListener('click', function () {
+      state.delMode[view] = false;
+      state.selected.clear();
+      renderCurrent();
+    });
+    tb.appendChild(bAll); tb.appendChild(bDel); tb.appendChild(bCancel);
+    updateDelCount(view);
+  } else {
+    var bAdd = el('button', { class: 'btn', type: 'button' }, '＋ 新增');
+    var bDelMode = el('button', { class: 'btn', type: 'button' }, '☑ 删除模式');
+    bAdd.addEventListener('click', function () { openBatchAdd(view); });
+    bDelMode.addEventListener('click', function () {
+      Reader.stop();
+      state.delMode[view] = true;
+      state.selected.clear();
+      renderCurrent();
+    });
+    tb.appendChild(bAdd); tb.appendChild(makeReadButton(view)); tb.appendChild(bDelMode);
+  }
+}
+function updateDelCount(view) {
+  var b = $('tb-del-' + view);
+  if (b) b.textContent = '删除所选(' + state.selected.size + ')';
+}
+
+/* ---- 单格编辑弹窗 ---- */
+function openCellEditor(view, kind, entry, key) {
+  var labelMap = kind === 'abbr'
+    ? { abbr: '英文缩写', zh: '中文释义', full: '英文原文' }
+    : { word: '英文原文', zh: '中文释义' };
+  var label = labelMap[key];
+  var isLong = key === 'zh' || key === 'full';
+  var input = isLong ? el('textarea', { id: 'edit-input', rows: '3' }) : el('input', { id: 'edit-input', type: 'text' });
+  input.value = entry[key];
+  var errDiv = el('div', { class: 'err', id: 'edit-err' });
+  var field = el('div', { class: 'field' }, el('label', null, label), input, errDiv);
+  openModal({
+    title: '修改' + label,
+    body: field,
+    foot: [
+      { label: '取消', onClick: null },
+      {
+        label: '保存', cls: 'btn-primary', onClick: function () {
+          var v;
+          if (kind === 'abbr' && key === 'abbr') v = validateAbbrField(input.value);
+          else v = validateTextField(input.value, label);
+          if (!v.ok) {
+            field.classList.add('invalid');
+            errDiv.textContent = v.error;
+            return false; // 校验失败，保持弹窗
+          }
+          var patch = {}; patch[key] = v.value;
+          var ok = kind === 'abbr' ? Store.updateAbbr(entry.id, patch) : Store.updateWord(entry.id, patch);
+          if (ok) { showToast('已保存'); renderCurrent(); }
+          return true;
+        }
+      }
+    ]
+  });
+}
+
+/* ---- 批量新增弹窗 ---- */
+function openBatchAdd(view) {
+  var isAbbr = view === 'abbr';
+  var fields = isAbbr
+    ? [{ key: 'abbr', label: '英文缩写' }, { key: 'zh', label: '中文释义' }, { key: 'full', label: '英文原文' }]
+    : [{ key: 'word', label: '英文原文' }, { key: 'zh', label: '中文释义' }];
+  var rowsBox = el('div');
+  var errSummary = el('div', { class: 'err', id: 'batch-err' });
+  function addRow() {
+    var row = el('div', { class: 'batch-row ' + (isAbbr ? 'batch-row-abbr' : 'batch-row-word') });
+    fields.forEach(function (f) {
+      row.appendChild(el('input', { type: 'text', 'data-key': f.key, placeholder: f.label }));
+    });
+    rowsBox.appendChild(row);
+  }
+  addRow();
+  var bMore = el('button', { class: 'btn', type: 'button', id: 'batch-add-more' }, '＋ 添加一行');
+  bMore.addEventListener('click', addRow);
+  openModal({
+    title: isAbbr ? '新增缩写（可一次多条）' : '新增单词（可一次多条）',
+    body: el('div', null, rowsBox, errSummary, bMore),
+    foot: [
+      { label: '取消', onClick: null },
+      {
+        label: '保存全部', cls: 'btn-primary', onClick: function () {
+          var rows = rowsBox.querySelectorAll('.batch-row');
+          var good = [], badMsgs = [];
+          rows.forEach(function (r, idx) {
+            var vals = {};
+            var inputs = r.querySelectorAll('input');
+            inputs.forEach(function (inp) { vals[inp.getAttribute('data-key')] = inp.value; });
+            var v1 = isAbbr ? validateAbbrField(vals.abbr) : validateTextField(vals.word, '英文原文');
+            var v2 = validateTextField(vals.zh, '中文释义');
+            var v3 = isAbbr ? validateTextField(vals.full, '英文原文') : { ok: true, value: '' };
+            var badIdx = !v1.ok ? 0 : (!v2.ok ? 1 : (!v3.ok ? 2 : -1));
+            if (badIdx >= 0) {
+              inputs[badIdx].classList.add('invalid');
+              badMsgs.push('第 ' + (idx + 1) + ' 行：' + (!v1.ok ? v1.error : (!v2.ok ? v2.error : v3.error)));
+            } else if (isAbbr) good.push({ abbr: v1.value, zh: v2.value, full: v3.value });
+            else good.push({ word: v1.value, zh: v2.value });
+          });
+          if (!good.length) { errSummary.textContent = badMsgs.join('；'); return false; }
+          var created = isAbbr ? Store.addAbbrs(good) : Store.addWords(good);
+          var msg = '已新增 ' + created.length + ' 条';
+          if (badMsgs.length) msg += '，' + badMsgs.length + ' 行校验失败被跳过';
+          showToast(msg, badMsgs.length ? 'warn' : undefined);
+          renderCurrent();
+          return true;
+        }
+      }
+    ]
+  });
+}
+
+function findMixItem(id) {
+  var ab = Store.data().abbreviations.filter(function (x) { return x.id === id; })[0];
+  if (ab) return { kind: 'abbr', entry: ab };
+  var w = Store.data().words.filter(function (x) { return x.id === id; })[0];
+  if (w) return { kind: 'word', entry: w };
+  return null;
+}
+function enterFocus(id) {
+  Reader.stop(); // 聚焦与朗读互斥
+  state.mixFocusId = id;
+  renderCurrent();
+}
+function exitFocus() {
+  state.mixFocusId = null;
+  renderCurrent();
+}
+function mixEmptyState() {
+  var box = el('div', { class: 'empty' },
+    el('div', { class: 'empty-title' }, '词库还是空的'),
+    el('div', null, '请先在「英语缩写」或「英语单词」中新增，或从首页导入数据'));
+  var bHome = el('button', { class: 'btn btn-primary', type: 'button' }, '回到首页');
+  bHome.addEventListener('click', function () { goto('home'); });
+  box.appendChild(bHome);
+  return box;
+}
+function renderMixToolbar() {
+  var tb = $('toolbar-mix');
+  if (!tb) return;
+  tb.innerHTML = '';
+  tb.appendChild(makeReadButton('mix'));
+}
+function renderMix() {
+  var wrap = $('wrap-mix');
+  wrap.innerHTML = '';
+  updateSortButtons('mix');
+  renderMixToolbar();
+  $('sort-asc-mix').disabled = !!state.mixFocusId;
+  $('sort-shuffle-mix').disabled = !!state.mixFocusId;
+  var focused = state.mixFocusId ? findMixItem(state.mixFocusId) : null;
+  if (focused) {
+    /* ---- 聚焦模式：仅显示长按的缩写行 + 下方展开英文原文 ---- */
+    $('focus-hint').classList.add('on');
+    var table = el('table', { class: 'list' });
+    var colg = el('colgroup');
+    colg.appendChild(el('col', { style: 'width:40%' }));
+    colg.appendChild(el('col', { style: 'width:60%' }));
+    table.appendChild(colg);
+    var thead = el('thead');
+    var trh = el('tr');
+    trh.appendChild(el('th', null, '英文缩写'));
+    trh.appendChild(el('th', null, '中文释义'));
+    thead.appendChild(trh);
+    table.appendChild(thead);
+    var tbody = el('tbody');
+    var tr = el('tr', { class: 'focus-row', 'data-id': focused.entry.id, 'data-kind': 'abbr' });
+    var td1 = el('td');
+    td1.appendChild(el('div', { class: 'cell mono' }, focused.entry.abbr, el('span', { class: 'badge-abbr' }, '缩写')));
+    var td2 = el('td');
+    td2.appendChild(el('div', { class: 'cell clamp3' }, focused.entry.zh));
+    tr.appendChild(td1); tr.appendChild(td2);
+    attachLongPress(td1, exitFocus);
+    attachLongPress(td2, exitFocus);
+    tbody.appendChild(tr);
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    wrap.appendChild(el('div', { class: 'focus-full' }, focused.entry.full));
+  } else {
+    /* ---- 正常模式：合并渲染 ---- */
+    $('focus-hint').classList.remove('on');
+    var items = orderedItems('mix');
+    if (!items.length) { wrap.appendChild(mixEmptyState()); return; }
+    var table2 = el('table', { class: 'list' });
+    var colg2 = el('colgroup');
+    colg2.appendChild(el('col', { style: 'width:40%' }));
+    colg2.appendChild(el('col', { style: 'width:60%' }));
+    table2.appendChild(colg2);
+    var thead2 = el('thead');
+    var trh2 = el('tr');
+    trh2.appendChild(el('th', null, '英文缩写/英文原文'));
+    trh2.appendChild(el('th', null, '中文释义'));
+    thead2.appendChild(trh2);
+    table2.appendChild(thead2);
+    var tbody2 = el('tbody');
+    items.forEach(function (it) {
+      var tr2 = el('tr', { 'data-id': it.entry.id, 'data-kind': it.kind });
+      var td1b = el('td', { 'data-key': 'first', 'data-kind': it.kind, 'data-id': it.entry.id });
+      var firstDiv = el('div', { class: 'cell clamp3' + (it.kind === 'abbr' ? ' mono' : '') }, it.kind === 'abbr' ? it.entry.abbr : it.entry.word);
+      if (it.kind === 'abbr') firstDiv.appendChild(el('span', { class: 'badge-abbr' }, '缩写'));
+      td1b.appendChild(firstDiv);
+      var td2b = el('td', { 'data-key': 'zh', 'data-kind': it.kind, 'data-id': it.entry.id });
+      td2b.appendChild(el('div', { class: 'cell clamp3' }, it.entry.zh));
+      attachLongPress(td1b, function () { if (it.kind === 'abbr') enterFocus(it.entry.id); else openCellEditor('mix', 'word', it.entry, 'word'); });
+      attachLongPress(td2b, function () { if (it.kind === 'abbr') enterFocus(it.entry.id); else openCellEditor('mix', 'word', it.entry, 'zh'); });
+      tr2.addEventListener('click', function (e) {
+        if (tr2._lpFired) { tr2._lpFired = false; return; }
+        toggleRowSelection('mix', it.entry.id);
+      });
+      tr2.appendChild(td1b); tr2.appendChild(td2b);
+      tbody2.appendChild(tr2);
+    });
+    table2.appendChild(tbody2);
+    wrap.appendChild(table2);
+    applyRowSelectionClass('mix');
+    reapplyReadingHighlight('mix');
+  }
+}
+
+/* ==================== 文件解析（CSV / XLSX） ==================== */
+/* CSV：支持 BOM、引号包裹字段（含逗号/引号/换行）、CRLF/LF 换行；编码自动识别 UTF-8（严格模式）→ GBK。 */
+function parseCSV(buf) {
+  var bytes = new Uint8Array(buf);
+  var text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch (e) { text = new TextDecoder('gbk').decode(bytes); }
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  var rows = [], row = [], field = '', inQ = false, i, ch;
+  for (i = 0; i < text.length; i++) {
+    ch = text[i];
+    if (inQ) {
+      if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false; }
+      else field += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ',') { row.push(field); field = ''; }
+    else if (ch === '\r') { if (text[i + 1] === '\n') i++; row.push(field); field = ''; rows.push(row); row = []; }
+    else if (ch === '\n') { row.push(field); field = ''; rows.push(row); row = []; }
+    else field += ch;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(function (r) { return r.some(function (c) { return c.trim() !== ''; }); });
+}
+
+/* CSV 生成：UTF-8 BOM（Excel 直接打开不乱码）；字段含逗号/引号/换行时自动加引号包裹 */
+function toCSV(rows) {
+  function f(v) {
+    var s = String(v == null ? '' : v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  return '﻿' + rows.map(function (r) { return r.map(f).join(','); }).join('\r\n');
+}
+
+/* XLSX = ZIP + XML：用浏览器原生 DecompressionStream 解压 deflate 条目，DOMParser 解析 XML。
+ * 支持共享字符串（t="s"）、内联字符串（inlineStr）、公式结果字符串（t="str"）。 */
+async function unzip(bytes) {
+  var map = {}, i = 0, td = new TextDecoder();
+  while (i + 4 <= bytes.length) {
+    if (bytes[i] !== 0x50 || bytes[i + 1] !== 0x4b || bytes[i + 2] !== 0x03 || bytes[i + 3] !== 0x04) break;
+    var flags = bytes[i + 6] | (bytes[i + 7] << 8);
+    var method = bytes[i + 8] | (bytes[i + 9] << 8);
+    var compSize = bytes[i + 18] | (bytes[i + 19] << 8) | (bytes[i + 20] << 16) | (bytes[i + 21] << 24);
+    var nlen = bytes[i + 26] | (bytes[i + 27] << 8);
+    var elen = bytes[i + 28] | (bytes[i + 29] << 8);
+    var name = td.decode(bytes.subarray(i + 30, i + 30 + nlen));
+    var dataStart = i + 30 + nlen + elen;
+    var data = bytes.subarray(dataStart, dataStart + compSize);
+    if (flags & 0x08) throw new Error('不支持的压缩文件特性（流式写入），请另存为 CSV 后导入');
+    var content;
+    if (method === 0) content = data;
+    else if (method === 8) {
+      var ds = new DecompressionStream('deflate-raw');
+      var out = await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer();
+      content = new Uint8Array(out);
+    } else throw new Error('不支持的压缩方式，请另存为 CSV 后导入');
+    map[name] = content;
+    i = dataStart + compSize;
+  }
+  return map;
+}
+function colToIndex(letters) {
+  var n = 0;
+  for (var i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+  return n - 1;
+}
+async function parseXLSX(buf) {
+  var files = await unzip(new Uint8Array(buf));
+  function getText(name) { return files[name] ? new TextDecoder().decode(files[name]) : null; }
+  var sheetTarget = 'worksheets/sheet1.xml';
+  var wb = getText('xl/workbook.xml');
+  if (wb) {
+    var wdoc = new DOMParser().parseFromString(wb, 'application/xml');
+    if (wdoc.getElementsByTagName('parsererror').length === 0) {
+      var sheet = wdoc.getElementsByTagName('sheet')[0];
+      if (sheet) {
+        var rid = sheet.getAttribute('r:id');
+        var rels = getText('xl/_rels/workbook.xml.rels');
+        if (rid && rels) {
+          var rdoc = new DOMParser().parseFromString(rels, 'application/xml');
+          var rels2 = rdoc.getElementsByTagName('Relationship');
+          for (var i = 0; i < rels2.length; i++) {
+            if (rels2[i].getAttribute('Id') === rid) {
+              var tgt = rels2[i].getAttribute('Target');
+              if (tgt) sheetTarget = tgt;
+            }
+          }
+        }
+      }
+    }
+  }
+  var sheetXml = getText('xl/' + sheetTarget);
+  if (!sheetXml) throw new Error('无法在 Excel 文件中找到工作表（可尝试将文件另存为 CSV 后导入）');
+  var sst = [];
+  var sstXml = getText('xl/sharedStrings.xml');
+  if (sstXml) {
+    var sdoc = new DOMParser().parseFromString(sstXml, 'application/xml');
+    var sis = sdoc.getElementsByTagName('si');
+    for (var j = 0; j < sis.length; j++) sst.push(sis[j].textContent || '');
+  }
+  var doc = new DOMParser().parseFromString(sheetXml, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length > 0) throw new Error('工作表 XML 解析失败（可尝试将文件另存为 CSV 后导入）');
+  var rows = [];
+  var rowEls = doc.getElementsByTagName('row');
+  for (var r = 0; r < rowEls.length; r++) {
+    var cells = rowEls[r].getElementsByTagName('c');
+    var out = [];
+    for (var c2 = 0; c2 < cells.length; c2++) {
+      var c = cells[c2];
+      var m = (c.getAttribute('r') || '').match(/^([A-Z]+)\d+$/);
+      if (!m) continue;
+      var col = colToIndex(m[1]);
+      var tAttr = c.getAttribute('t');
+      var val = '';
+      if (tAttr === 's') {
+        var v = c.getElementsByTagName('v')[0];
+        val = v ? (sst[parseInt(v.textContent, 10)] != null ? sst[parseInt(v.textContent, 10)] : '') : '';
+      } else if (tAttr === 'inlineStr') {
+        var is = c.getElementsByTagName('is')[0];
+        val = is ? (is.textContent || '') : '';
+      } else {
+        var v2 = c.getElementsByTagName('v')[0];
+        val = v2 ? v2.textContent : '';
+      }
+      while (out.length < col) out.push('');
+      out[col] = val;
+    }
+    if (out.some(function (x) { return x !== ''; })) rows.push(out);
+  }
+  return rows;
+}
+
+/* ==================== 校验与转换 ==================== */
+var ABBR_RE = /^[A-Za-z]+$/;
+function validateAbbrField(raw) {
+  var v = String(raw == null ? '' : raw).trim().toUpperCase();
+  if (!v) return { ok: false, error: '缩写不能为空' };
+  if (!ABBR_RE.test(v)) return { ok: false, error: '缩写只能包含英文字母' };
+  if (v.length > 5) return { ok: false, error: '缩写不能超过 5 个字母' };
+  return { ok: true, value: v };
+}
+function validateTextField(raw, label) {
+  var v = String(raw == null ? '' : raw).trim();
+  if (!v) return { ok: false, error: label + '不能为空' };
+  return { ok: true, value: v };
+}
+/* rows: 二维数组（不含表头）；mapping: 每列含义（'abbr'|'zh'|'full' 或 'word'|'zh'，null=忽略该列） */
+function rowsToEntries(rows, type, mapping) {
+  var entries = [], errors = [], i;
+  for (i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    function pick(key) {
+      var idx = mapping.indexOf(key);
+      return idx >= 0 && idx < row.length ? String(row[idx] == null ? '' : row[idx]).trim() : '';
+    }
+    if (type === 'abbr') {
+      var a = validateAbbrField(pick('abbr'));
+      var az = validateTextField(pick('zh'), '中文释义');
+      var af = validateTextField(pick('full'), '英文原文');
+      if (!a.ok || !az.ok || !af.ok) { errors.push({ row: i + 1, msg: (a.error || az.error || af.error) }); continue; }
+      entries.push({ abbr: a.value, zh: az.value, full: af.value });
+    } else {
+      var w = validateTextField(pick('word'), '英文原文');
+      var wz = validateTextField(pick('zh'), '中文释义');
+      if (!w.ok || !wz.ok) { errors.push({ row: i + 1, msg: (w.error || wz.error) }); continue; }
+      entries.push({ word: w.value, zh: wz.value });
+    }
+  }
+  return { entries: entries, errors: errors };
+}
+/* 重复检测（以第一列为准）：与库中已有数据重复（db）或文件内部重复（file） */
+function findDuplicates(entries, type) {
+  var dups = [], seen = {}, i;
+  for (i = 0; i < entries.length; i++) {
+    var key = type === 'abbr' ? entries[i].abbr : entries[i].word;
+    if (type === 'abbr' ? Store.findAbbr(key) : Store.findWord(key)) dups.push({ index: i, key: key, where: 'db' });
+    else if (seen[key]) dups.push({ index: i, key: key, where: 'file' });
+    else seen[key] = true;
+  }
+  return dups;
+}
+
+/* ==================== 导出 / 模板 / 备份 ==================== */
+function downloadBlob(name, blob) {
+  var url = URL.createObjectURL(blob);
+  var a = el('a', { href: url, download: name });
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
+}
+function templateRows(type) {
+  return type === 'abbr'
+    ? [['英文缩写', '中文释义', '英文原文'], ['NASA', '美国国家航空航天局', 'National Aeronautics and Space Administration'], ['AI', '人工智能', 'Artificial Intelligence']]
+    : [['英文原文', '中文释义'], ['apple', '苹果'], ['banana', '香蕉']];
+}
+function exportCSVRows(type) {
+  return type === 'abbr'
+    ? [['英文缩写', '中文释义', '英文原文']].concat(Store.data().abbreviations.map(function (e) { return [e.abbr, e.zh, e.full]; }))
+    : [['英文原文', '中文释义']].concat(Store.data().words.map(function (e) { return [e.word, e.zh]; }));
+}
+function downloadTemplate(type) {
+  downloadBlob((type === 'abbr' ? '缩写导入模板' : '单词导入模板') + '.csv', new Blob([toCSV(templateRows(type))], { type: 'text/csv;charset=utf-8' }));
+}
+function exportCSVFile(type) {
+  downloadBlob((type === 'abbr' ? '缩写词表-' : '单词词表-') + new Date().toISOString().slice(0, 10) + '.csv', new Blob([toCSV(exportCSVRows(type))], { type: 'text/csv;charset=utf-8' }));
+}
+function exportJSONFile() {
+  downloadBlob('word-memory-backup-' + new Date().toISOString().slice(0, 10) + '.json', new Blob([JSON.stringify(Store.exportJSON(), null, 2)], { type: 'application/json' }));
+}
+WM.parseCSV = parseCSV;
+WM.parseXLSX = parseXLSX;
+WM.toCSV = toCSV;
+WM.validateAbbrField = validateAbbrField;
+WM.rowsToEntries = rowsToEntries;
+WM.findDuplicates = findDuplicates;
+WM.templateRows = templateRows;
+WM.exportCSVRows = exportCSVRows;
+WM.exportJSONFile = exportJSONFile;
+WM.exportCSVFile = exportCSVFile;
+WM.downloadTemplate = downloadTemplate;
+
+/* ==================== 弹窗系统 ==================== */
+function closeModal() { $('modal-root').innerHTML = ''; }
+function openModal(opts) {
+  var root = $('modal-root');
+  root.innerHTML = '';
+  var overlay = el('div', { class: 'modal-overlay' });
+  var modal = el('div', { class: 'modal', role: 'dialog' });
+  var head = el('div', { class: 'modal-head' });
+  head.appendChild(el('span', null, opts.title || ''));
+  var closeBtn = el('button', { class: 'modal-close', type: 'button', 'aria-label': '关闭' }, '×');
+  closeBtn.addEventListener('click', closeModal);
+  head.appendChild(closeBtn);
+  modal.appendChild(head);
+  var body = el('div', { class: 'modal-body' });
+  body.appendChild(opts.body);
+  modal.appendChild(body);
+  var foot = el('div', { class: 'modal-foot' });
+  if (Array.isArray(opts.foot)) {
+    opts.foot.forEach(function (b) {
+      if (!b) return;
+      var btn = el('button', { class: 'btn' + (b.cls ? ' ' + b.cls : ''), type: 'button' }, b.label);
+      btn.addEventListener('click', function () {
+        if (b.onClick) { var r = b.onClick(); if (r === false) return; }
+        closeModal();
+      });
+      foot.appendChild(btn);
+    });
+  } else if (opts.foot) foot.appendChild(opts.foot);
+  modal.appendChild(foot);
+  overlay.appendChild(modal);
+  if (opts.dismissible !== false) {
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) closeModal(); });
+  }
+  root.appendChild(overlay);
+  return modal;
+}
+function confirmModal(opts) {
+  openModal({
+    title: opts.title || '确认操作',
+    body: el('div', { class: 'modal-desc' }, opts.message || ''),
+    foot: [
+      { label: '取消', onClick: null },
+      { label: opts.okLabel || '确定', cls: opts.danger ? 'btn-danger' : 'btn-primary', onClick: opts.onOk }
+    ]
+  });
+}
+function chooseModal(title, options, onPick) {
+  var foot = options.map(function (o) {
+    return { label: o.label, cls: o.cls || '', onClick: function () { onPick(o.value); } };
+  });
+  openModal({
+    title: title,
+    body: el('div', { class: 'modal-desc' }, '请选择数据类型：'),
+    foot: foot.concat([{ label: '取消', onClick: null }])
+  });
+}
+
+/* ==================== 文件选择与恢复备份 ==================== */
+var filePickCb = null;
+function pickFile(cb) {
+  filePickCb = cb;
+  var inp = $('file-input');
+  inp.value = '';
+  inp.onchange = function () {
+    var f = inp.files && inp.files[0];
+    if (f && filePickCb) { var c = filePickCb; filePickCb = null; c(f); }
+    inp.value = '';
+  };
+  inp.click();
+}
+function readFileText(file) {
+  return new Promise(function (res, rej) {
+    var r = new FileReader();
+    r.onload = function () { res(r.result); };
+    r.onerror = function () { rej(new Error('文件读取失败')); };
+    r.readAsText(file);
+  });
+}
+function validateBackup(obj) {
+  if (!obj || typeof obj !== 'object' || !Array.isArray(obj.abbreviations) || !Array.isArray(obj.words)) {
+    return { ok: false, error: '备份文件缺少必要的数据字段' };
+  }
+  var okAbbr = obj.abbreviations.every(function (e) { return e && typeof e.abbr === 'string' && typeof e.zh === 'string' && typeof e.full === 'string'; });
+  var okWord = obj.words.every(function (e) { return e && typeof e.word === 'string' && typeof e.zh === 'string'; });
+  if (!okAbbr || !okWord) return { ok: false, error: '备份文件中存在格式不正确的条目' };
+  return { ok: true, counts: { abbr: obj.abbreviations.length, word: obj.words.length } };
+}
+async function handleRestoreFile(file) {
+  try {
+    var text = await readFileText(file);
+    var obj = JSON.parse(text);
+    var v = validateBackup(obj);
+    if (!v.ok) { showToast(v.error, 'warn'); return; }
+    var cur = Store.counts();
+    confirmModal({
+      title: '恢复备份',
+      message: '备份包含 ' + v.counts.abbr + ' 条缩写、' + v.counts.word + ' 条单词。\n恢复将覆盖当前的 ' + cur.mix + ' 条数据，且无法撤销。确定恢复？',
+      okLabel: '确定恢复',
+      danger: true,
+      onOk: function () {
+        Store.importJSON(obj);
+        showToast('备份恢复成功');
+        goto('home');
+      }
+    });
+  } catch (e) {
+    showToast('备份文件读取失败：' + (e && e.message ? e.message : e), 'warn');
+  }
+}
+
+/* ==================== 首页数据管理入口 ==================== */
+function openCSVExportChooser() {
+  chooseModal('导出 CSV', [
+    { label: '缩写表', value: 'abbr' },
+    { label: '单词表', value: 'word' },
+    { label: '两份都要', value: 'both', cls: 'btn-primary' }
+  ], function (v) {
+    if (v === 'both') { exportCSVFile('abbr'); exportCSVFile('word'); }
+    else exportCSVFile(v);
+    showToast('CSV 已导出');
+  });
+}
+function openTemplateChooser() {
+  chooseModal('下载导入模板', [
+    { label: '缩写模板（3 列）', value: 'abbr' },
+    { label: '单词模板（2 列）', value: 'word' },
+    { label: '两份都要', value: 'both', cls: 'btn-primary' }
+  ], function (v) {
+    if (v === 'both') { downloadTemplate('abbr'); downloadTemplate('word'); }
+    else downloadTemplate(v);
+    showToast('模板已下载');
+  });
+}
+WM.validateBackup = validateBackup;
+WM.openModal = openModal;
+WM.confirmModal = confirmModal;
+WM.handleRestoreFile = handleRestoreFile;
+WM.openCSVExportChooser = openCSVExportChooser;
+WM.openTemplateChooser = openTemplateChooser;
+
+/* ==================== 导入向导 ==================== */
+var importCtx = null;
+var IMPORT_KEYS_ABBR = ['abbr', 'zh', 'full'];
+var IMPORT_KEYS_WORD = ['word', 'zh'];
+var KEY_LABELS = { abbr: '英文缩写', zh: '中文释义', full: '英文原文', word: '英文原文' };
+
+function readFileArrayBuffer(file) {
+  return new Promise(function (res, rej) {
+    var r = new FileReader();
+    r.onload = function () { res(r.result); };
+    r.onerror = function () { rej(new Error('文件读取失败')); };
+    r.readAsArrayBuffer(file);
+  });
+}
+/* 导入入口：.json → 恢复备份流程；.xlsx/.csv → 导入向导；其余 → 提示 */
+function routeImportFile(file) {
+  var name = String(file && file.name || '').toLowerCase();
+  if (name.endsWith('.json')) return handleRestoreFile(file);
+  if (!name.endsWith('.xlsx') && !name.endsWith('.csv')) { showToast('请选择 .xlsx、.csv 或 .json 文件', 'warn'); return; }
+  return startImportWizard(file);
+}
+function openImportWizard() { pickFile(routeImportFile); }
+async function startImportWizard(file) {
+  importCtx = null; // 清空旧上下文
+  try {
+    var buf = await readFileArrayBuffer(file);
+    var name = String(file.name || '').toLowerCase();
+    var rows = name.endsWith('.xlsx') ? await parseXLSX(buf) : parseCSV(buf);
+    if (!rows || !rows.length) { showToast('文件中没有可导入的内容', 'warn'); return; }
+    var colCount = rows[0].length;
+    if (colCount < 2) { showToast('文件列数不足（至少需要 2 列），无法导入', 'warn'); return; }
+    importCtx = {
+      file: file,
+      rows: rows,
+      type: colCount >= 3 ? 'abbr' : 'word',
+      hasHeader: guessHasHeader(rows[0]),
+      mapping: null,
+      dataRows: null,
+      entries: null,
+      errors: [],
+      dups: [],
+      choices: {},
+      result: null
+    };
+    wizardShow(1);
+  } catch (e) {
+    showToast('导入失败：' + (e && e.message ? e.message : e), 'warn');
+  }
+}
+function guessHasHeader(row0) {
+  for (var i = 0; i < row0.length; i++) {
+    if (/(缩写|释义|英文|原文|单词|abbr|word|zh|full)/i.test(String(row0[i]))) return true;
+  }
+  return false;
+}
+function guessMapping(headerRow, type) {
+  var keys = type === 'abbr' ? IMPORT_KEYS_ABBR : IMPORT_KEYS_WORD;
+  var pats = {
+    abbr: /(缩写|abbr)/i, zh: /(释义|中文|zh)/i,
+    full: /(原文|全称|full)/i, word: /(单词|原文|word|英文)/i
+  };
+  var map = [], i, j;
+  for (i = 0; i < headerRow.length; i++) map.push('');
+  var used = {};
+  keys.forEach(function (key) {
+    for (j = 0; j < headerRow.length; j++) {
+      if (used[j]) continue;
+      if (pats[key].test(String(headerRow[j]))) { map[j] = key; used[j] = true; break; }
+    }
+  });
+  if (!keys.every(function (k) { return map.indexOf(k) >= 0; })) {
+    map = [];
+    for (i = 0; i < headerRow.length; i++) map.push(keys[i] || '');
+  }
+  return map;
+}
+function defaultMapping(cols, type) {
+  var keys = type === 'abbr' ? IMPORT_KEYS_ABBR : IMPORT_KEYS_WORD;
+  var map = [];
+  for (var i = 0; i < cols; i++) map.push(keys[i] || '');
+  return map;
+}
+function wizardHead(step) {
+  var steps = el('div', { class: 'wiz-steps' });
+  for (var i = 1; i <= 4; i++) steps.appendChild(el('div', { class: 'wiz-step' + (i <= step ? ' on' : '') }));
+  return steps;
+}
+function wizardShow(step) {
+  if (step === 1) renderWizardStep1();
+  else if (step === 2) renderWizardStep2();
+  else if (step === 3) renderWizardStep3();
+  else if (step === 4) renderWizardResult();
+}
+function prepareEntries() {
+  var ctx = importCtx;
+  ctx.dataRows = ctx.hasHeader ? ctx.rows.slice(1) : ctx.rows;
+  var r = rowsToEntries(ctx.dataRows, ctx.type, ctx.mapping);
+  ctx.entries = r.entries;
+  ctx.errors = r.errors;
+  ctx.dups = findDuplicates(ctx.entries, ctx.type);
+  ctx.choices = {};
+}
+function renderWizardStep1() {
+  var ctx = importCtx;
+  var body = el('div', null, wizardHead(1));
+  body.appendChild(el('div', { class: 'modal-desc' }, '文件：' + ctx.file.name + '（共 ' + ctx.rows.length + ' 行）'));
+  var typeBox = el('div', { class: 'field' }, el('label', null, '数据类型'));
+  ['abbr', 'word'].forEach(function (t) {
+    var lab = el('label', { class: 'radio-line' });
+    var radio = el('input', { type: 'radio', name: 'wiz-type', value: t });
+    radio.checked = ctx.type === t;
+    radio.addEventListener('change', function () { ctx.type = t; });
+    lab.appendChild(radio);
+    lab.appendChild(document.createTextNode(t === 'abbr' ? '缩写表（英文缩写 / 中文释义 / 英文原文，3 列）' : '单词表（英文原文 / 中文释义，2 列）'));
+    typeBox.appendChild(lab);
+  });
+  body.appendChild(typeBox);
+  var hdrBox = el('div', { class: 'field' });
+  var hdrLab = el('label', { class: 'radio-line' });
+  var hdrCb = el('input', { type: 'checkbox', id: 'wiz-has-header' });
+  hdrCb.checked = ctx.hasHeader;
+  hdrCb.addEventListener('change', function () { ctx.hasHeader = hdrCb.checked; });
+  hdrLab.appendChild(hdrCb);
+  hdrLab.appendChild(document.createTextNode('首行是表头（导入时跳过）'));
+  hdrBox.appendChild(hdrLab);
+  body.appendChild(hdrBox);
+  openModal({
+    title: '导入数据 · 第 1 步：确认类型',
+    body: body,
+    dismissible: false,
+    foot: [
+      { label: '取消', onClick: function () { importCtx = null; } },
+      {
+        label: '下一步', cls: 'btn-primary', onClick: function () {
+          ctx.mapping = ctx.hasHeader ? guessMapping(ctx.rows[0], ctx.type) : defaultMapping(ctx.rows[0].length, ctx.type);
+          wizardShow(2);
+          return false; // 切换向导步骤：阻止弹窗自动关闭
+        }
+      }
+    ]
+  });
+}
+function renderWizardStep2() {
+  var ctx = importCtx;
+  var body = el('div', null, wizardHead(2));
+  body.appendChild(el('div', { class: 'modal-desc' }, '确认每一列对应的内容，并核对下方预览：'));
+  var colCount = ctx.rows[0].length;
+  var keys = ctx.type === 'abbr' ? IMPORT_KEYS_ABBR : IMPORT_KEYS_WORD;
+  var mapBox = el('div');
+  for (var i = 0; i < colCount; i++) {
+    var field = el('div', { class: 'field' });
+    field.appendChild(el('label', null, '第 ' + (i + 1) + ' 列'));
+    var sel = el('select', { id: 'wiz-map-' + i, 'data-col': i });
+    keys.concat(['']).forEach(function (k) {
+      var o = el('option', { value: k }, k === '' ? '忽略此列' : KEY_LABELS[k]);
+      if (ctx.mapping[i] === k) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.addEventListener('change', function () { ctx.mapping[parseInt(this.getAttribute('data-col'), 10)] = this.value; });
+    field.appendChild(sel);
+    mapBox.appendChild(field);
+  }
+  body.appendChild(mapBox);
+  var errDiv = el('div', { class: 'err', id: 'wiz-map-err' });
+  body.appendChild(errDiv);
+  body.appendChild(el('div', { class: 'modal-desc' }, '预览（前 5 行，不含表头）：'));
+  var prev = el('table', { class: 'wiz-preview' });
+  var dataRows = ctx.hasHeader ? ctx.rows.slice(1) : ctx.rows;
+  var prevHead = el('tr');
+  for (var h = 0; h < colCount; h++) prevHead.appendChild(el('th', null, '列 ' + (h + 1)));
+  prev.appendChild(prevHead);
+  dataRows.slice(0, 5).forEach(function (r) {
+    var tr = el('tr');
+    for (var c2 = 0; c2 < colCount; c2++) tr.appendChild(el('td', null, c2 < r.length ? String(r[c2]) : ''));
+    prev.appendChild(tr);
+  });
+  body.appendChild(prev);
+  openModal({
+    title: '导入数据 · 第 2 步：列映射',
+    body: body,
+    dismissible: false,
+    foot: [
+      { label: '取消', onClick: function () { importCtx = null; } },
+      { label: '上一步', onClick: function () { wizardShow(1); return false; } },
+      {
+        label: '下一步', cls: 'btn-primary', onClick: function () {
+          var counts = {};
+          keys.forEach(function (k) { counts[k] = 0; });
+          ctx.mapping.forEach(function (v) { if (counts[v] != null) counts[v]++; });
+          var missing = keys.filter(function (k) { return counts[k] === 0; });
+          var dupKeys = keys.filter(function (k) { return counts[k] > 1; });
+          if (missing.length) { errDiv.textContent = '缺少列对应：' + missing.map(function (k) { return KEY_LABELS[k]; }).join('、'); return false; }
+          if (dupKeys.length) { errDiv.textContent = '以下内容被对应到多列：' + dupKeys.map(function (k) { return KEY_LABELS[k]; }).join('、'); return false; }
+          prepareEntries();
+          if (ctx.dups.length) wizardShow(3);
+          else { doImport(); wizardShow(4); }
+          return false; // 切换向导步骤：阻止弹窗自动关闭
+        }
+      }
+    ]
+  });
+}
+function renderWizardStep3() {
+  var ctx = importCtx;
+  var body = el('div', null, wizardHead(3));
+  body.appendChild(el('div', { class: 'modal-desc' }, '检测到 ' + ctx.dups.length + ' 条重复（以第一列为准），请逐条选择处理方式：'));
+  var lastChoice = null;
+  ctx.dups.forEach(function (d, di) {
+    var row = el('div', { class: 'dup-row' });
+    row.appendChild(el('div', { class: 'dup-key' }, d.key, el('span', { class: 'dup-tag' }, d.where === 'db' ? '（词库中已有）' : '（文件内重复）')));
+    ['skip', 'overwrite', 'keep'].forEach(function (ch) {
+      var label = ch === 'skip' ? '跳过' : (ch === 'overwrite' ? '覆盖' : '保留');
+      var b = el('button', { class: 'btn dup-choice' + (ctx.choices[di] === ch ? ' chosen' : ''), 'data-dup': di, 'data-ch': ch, type: 'button' }, label);
+      b.addEventListener('click', function () {
+        ctx.choices[di] = ch;
+        lastChoice = ch;
+        row.querySelectorAll('.dup-choice').forEach(function (bb) { bb.classList.remove('chosen'); });
+        b.classList.add('chosen');
+      });
+      row.appendChild(b);
+    });
+    body.appendChild(row);
+  });
+  var bApply = el('button', { class: 'btn', id: 'wiz-apply-rest', type: 'button' }, '对剩余未选择的应用同样选择');
+  bApply.addEventListener('click', function () {
+    if (!lastChoice) { showToast('请先为一条重复选择处理方式', 'warn'); return; }
+    var applied = 0;
+    ctx.dups.forEach(function (d, di) { if (ctx.choices[di] == null) { ctx.choices[di] = lastChoice; applied++; } });
+    var label = lastChoice === 'skip' ? '跳过' : (lastChoice === 'overwrite' ? '覆盖' : '保留');
+    renderWizardStep3();
+    showToast('已对 ' + applied + ' 条应用「' + label + '」');
+  });
+  body.appendChild(bApply);
+  openModal({
+    title: '导入数据 · 第 3 步：重复处理',
+    body: body,
+    dismissible: false,
+    foot: [
+      { label: '取消', onClick: function () { importCtx = null; } },
+      { label: '上一步', onClick: function () { wizardShow(2); return false; } },
+      { label: '开始导入', cls: 'btn-primary', onClick: function () { doImport(); wizardShow(4); return false; } }
+    ]
+  });
+}
+/* 执行导入：新增 / 覆盖 / 跳过（未选择的重复默认跳过）。
+ * 覆盖目标：词库已有条目，或同一批导入中先出现的同键条目（pending）。 */
+function doImport() {
+  var ctx = importCtx;
+  var adds = [], pending = {}, overwrites = 0, skips = 0, i;
+  for (i = 0; i < ctx.entries.length; i++) {
+    var e = ctx.entries[i];
+    var key = ctx.type === 'abbr' ? e.abbr : e.word;
+    var dupIdx = -1;
+    ctx.dups.forEach(function (d, di) { if (d.index === i) dupIdx = di; });
+    if (dupIdx >= 0) {
+      var ch = ctx.choices[dupIdx] || 'skip';
+      if (ch === 'skip') { skips++; continue; }
+      if (ch === 'overwrite') {
+        if (ctx.type === 'abbr') {
+          var ex = Store.findAbbr(key);
+          if (ex) { Store.updateAbbr(ex.id, { zh: e.zh, full: e.full }); overwrites++; continue; }
+          if (pending[key] != null) { adds[pending[key]] = { abbr: e.abbr, zh: e.zh, full: e.full }; overwrites++; continue; }
+        } else {
+          var ex2 = Store.findWord(key);
+          if (ex2) { Store.updateWord(ex2.id, { zh: e.zh }); overwrites++; continue; }
+          if (pending[key] != null) { adds[pending[key]] = { word: e.word, zh: e.zh }; overwrites++; continue; }
+        }
+        adds.push(e); pending[key] = adds.length - 1; // 兜底：无目标可覆盖时按新增处理
+        continue;
+      }
+      adds.push(e); pending[key] = adds.length - 1; // keep
+    } else {
+      adds.push(e); pending[key] = adds.length - 1;
+    }
+  }
+  var added = adds.length ? (ctx.type === 'abbr' ? Store.addAbbrs(adds).length : Store.addWords(adds).length) : 0;
+  ctx.result = { added: added, overwrites: overwrites, skips: skips, errors: ctx.errors };
+  showToast('导入完成');
+}
+function renderWizardResult() {
+  var ctx = importCtx;
+  var r = ctx.result;
+  var box = el('div', { class: 'import-result' },
+    el('div', null, '导入完成：'),
+    el('div', null, '新增 ' + r.added + ' 条'),
+    el('div', null, '覆盖 ' + r.overwrites + ' 条'),
+    el('div', null, '跳过重复 ' + r.skips + ' 条'),
+    el('div', null, '失败 ' + r.errors.length + ' 条'));
+  r.errors.slice(0, 5).forEach(function (er) {
+    box.appendChild(el('div', { class: 'fail-item' }, '第 ' + er.row + ' 行：' + er.msg));
+  });
+  if (r.errors.length > 5) box.appendChild(el('div', { class: 'fail-item' }, '……其余 ' + (r.errors.length - 5) + ' 条失败未显示'));
+  openModal({
+    title: '导入完成',
+    body: el('div', null, wizardHead(4), box),
+    dismissible: false,
+    foot: [{ label: '完成', cls: 'btn-primary', onClick: function () { importCtx = null; renderCurrent(); } }]
+  });
+}
+WM.openImportWizard = openImportWizard;
+WM.routeImportFile = routeImportFile;
+WM.startImportWizard = startImportWizard;
+
+/* ==================== 朗读引擎（v1.1） ==================== */
+var LANG_EN = 'en-US';
+var LANG_ZH = 'zh-CN';
+var GAP_BETWEEN_ROWS_MS = 750;
+
+/* 默认发音引擎：浏览器语音合成。测试中可替换为 Mock 引擎。 */
+function makeDefaultEngine() {
+  var ok = (typeof speechSynthesis !== 'undefined') && !!window.speechSynthesis;
+  return {
+    available: ok,
+    speak: function (text, lang, onend) {
+      if (!ok) { if (onend) onend(); return; }
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = lang;
+      u.onend = onend;
+      u.onerror = onend;
+      speechSynthesis.speak(u);
+    },
+    cancel: function () { if (ok) { try { speechSynthesis.cancel(); } catch (e) {} } }
+  };
+}
+
+/* 一条目 → 朗读片段：缩写逐字母（NASA → "N A S A"）、英文用英语语音、中文用中文语音 */
+function buildItemSegments(item) {
+  if (item.kind === 'abbr') {
+    return [
+      { text: item.entry.abbr.split('').join(' '), lang: LANG_EN },
+      { text: item.entry.zh, lang: LANG_ZH },
+      { text: item.entry.full, lang: LANG_EN }
+    ];
+  }
+  return [
+    { text: item.entry.word, lang: LANG_EN },
+    { text: item.entry.zh, lang: LANG_ZH }
+  ];
+}
+
+function highlightReadingRow(itemId) {
+  document.querySelectorAll('tr.row-reading').forEach(function (tr) { tr.classList.remove('row-reading'); });
+  if (!itemId || !Reader.view) return;
+  var wrap = $('wrap-' + Reader.view);
+  if (!wrap) return;
+  var tr = wrap.querySelector('tr[data-id="' + itemId + '"]');
+  if (tr) {
+    tr.classList.add('row-reading');
+    try { tr.scrollIntoView({ block: 'nearest' }); } catch (e) { tr.scrollIntoView(); }
+  }
+}
+function canRead(view) {
+  if (view === 'mix' && state.mixFocusId) return false;
+  return orderedItems(view).length > 0;
+}
+function applyReadButtonState(view, b) {
+  if (!b) return;
+  var active = Reader.isActive() && Reader.view === view;
+  b.classList.toggle('read-playing', active);
+  if (Reader.state === 'playing' && active) b.innerHTML = '⏸ 暂停';
+  else if (Reader.state === 'paused' && active) b.innerHTML = '▶ 继续';
+  else b.innerHTML = '🔊 朗读';
+  b.disabled = !canRead(view);
+}
+function refreshReadButton(view) {
+  applyReadButtonState(view, view ? $('read-btn-' + view) : null);
+}
+function makeReadButton(view) {
+  var b = el('button', { class: 'btn', id: 'read-btn-' + view, type: 'button' });
+  b.addEventListener('click', function () {
+    if (Reader.state === 'playing' && Reader.view === view) Reader.pause();
+    else if (Reader.state === 'paused' && Reader.view === view) Reader.resume();
+    else { Reader.start(view, state.readSel[view] || null); applyRowSelectionClass(view); }
+  });
+  applyReadButtonState(view, b);
+  return b;
+}
+
+var Reader = {
+  state: 'idle',       // idle | playing | paused
+  view: null,
+  engine: makeDefaultEngine(),
+  queue: [],           // [{itemId, text, lang}]
+  pos: 0,
+  itemId: null,
+  gapTimer: null,
+  onItemStart: null,   // (itemId) => void
+
+  isActive: function () { return this.state !== 'idle'; },
+
+  start: function (view, startId) {
+    this.stop();
+    var items = orderedItems(view);
+    if (!items.length) return;
+    var idx = 0;
+    if (startId) {
+      for (var i = 0; i < items.length; i++) if (items[i].entry.id === startId) { idx = i; break; }
+    }
+    state.readSel[view] = items[idx].entry.id; // 选中态跟随到起始行
+    this.view = view;
+    this.queue = [];
+    for (var k = idx; k < items.length; k++) {
+      var segs = buildItemSegments(items[k]);
+      for (var s = 0; s < segs.length; s++) this.queue.push({ itemId: items[k].entry.id, text: segs[s].text, lang: segs[s].lang });
+    }
+    this.pos = 0;
+    this.itemId = null;
+    this.state = 'playing';
+    refreshReadButton(view);
+    this.speakNext();
+  },
+
+  speakNext: function () {
+    if (this.state !== 'playing') return;
+    if (this.pos >= this.queue.length) { this.finish(); return; }
+    var seg = this.queue[this.pos];
+    var self = this;
+    if (seg.itemId !== this.itemId) {
+      this.itemId = seg.itemId;
+      if (this.onItemStart) { try { this.onItemStart(seg.itemId); } catch (e) {} }
+    }
+    this.engine.speak(seg.text, seg.lang, function () {
+      if (self.state !== 'playing') return; // cancel 后旧回调不推进
+      self.pos++;
+      if (self.pos >= self.queue.length) { self.finish(); return; }
+      if (self.queue[self.pos].itemId !== seg.itemId) {
+        self.gapTimer = setTimeout(function () { self.speakNext(); }, GAP_BETWEEN_ROWS_MS);
+      } else {
+        self.speakNext();
+      }
+    });
+  },
+
+  pause: function () {
+    if (this.state !== 'playing') return;
+    this.state = 'paused';
+    if (this.gapTimer) { clearTimeout(this.gapTimer); this.gapTimer = null; }
+    this.engine.cancel();
+    refreshReadButton(this.view);
+  },
+
+  resume: function () {
+    if (this.state !== 'paused') return;
+    this.state = 'playing';
+    refreshReadButton(this.view);
+    this.speakNext();
+  },
+
+  stop: function () {
+    var v = this.view;
+    if (this.gapTimer) { clearTimeout(this.gapTimer); this.gapTimer = null; }
+    if (this.state !== 'idle') { this.state = 'idle'; this.engine.cancel(); }
+    this.queue = [];
+    this.pos = 0;
+    this.itemId = null;
+    this.view = null;
+    if (v) refreshReadButton(v);
+    highlightReadingRow(null);
+  },
+
+  finish: function () {
+    this.stop();
+    renderCurrent(); // 回到空闲态后刷新按钮与列表
+  }
+};
+Reader.onItemStart = highlightReadingRow;
+WM.Reader = Reader;
+WM.buildItemSegments = buildItemSegments;
+WM.makeDefaultEngine = makeDefaultEngine;
+
+/* ==================== 预留扩展 ==================== */
+/* 自动发音（v1.1）：WM.speak 透传到朗读引擎，供后续扩展（如单条即时发音）复用 */
+WM.speak = function (text, lang, onend) { Reader.engine.speak(text, lang || LANG_EN, onend || function () {}); };
+/* PWA 预留：见 <head> 注释。数据均以 localStorage 持久化，无绝对路径依赖。 */
+
+/* ==================== 初始化 ==================== */
+function initApp() {
+  Store.init();
+  if (WM.dataRecovered) showToast('本地数据异常，已重置为空词库（如曾导出备份可用"恢复备份"找回）', 'warn');
+  document.querySelectorAll('[data-goto]').forEach(function (b) {
+    b.addEventListener('click', function () { goto(b.getAttribute('data-goto')); });
+  });
+  document.querySelectorAll('.js-back').forEach(function (b) {
+    b.addEventListener('click', function () { goto('home'); });
+  });
+  ['abbr', 'word', 'mix'].forEach(function (v) {
+    $('sort-asc-' + v).addEventListener('click', function () { applyAsc(v); });
+    $('sort-shuffle-' + v).addEventListener('click', function () { applyShuffle(v); });
+  });
+  $('btn-export-json').addEventListener('click', function () { exportJSONFile(); showToast('备份文件已导出'); });
+  $('btn-export-csv').addEventListener('click', openCSVExportChooser);
+  $('btn-template').addEventListener('click', openTemplateChooser);
+  $('btn-restore').addEventListener('click', function () { pickFile(handleRestoreFile); });
+  $('btn-import').addEventListener('click', openImportWizard);
+  // 其余按钮（排序/新增/删除）在阶段 3 绑定
+  goto('home');
+}
+initApp();
+
+/* ==================== 自测 ==================== */
+/* 运行方式：word-memory.html?selftest（供开发回归与验收检查，不影响正常使用） */
+function b64ToBytes(b64) {
+  var bin = atob(b64);
+  var u = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+var SELFTEST = { n: 0, pass: 0, fail: 0, lines: [] };
+function assert(cond, msg) { if (!cond) throw new Error(msg || '断言失败'); }
+function assertEq(a, b, msg) {
+  var A = JSON.stringify(a), B = JSON.stringify(b);
+  if (A !== B) throw new Error((msg || '值不相等') + '：' + A + ' !== ' + B);
+}
+function t(name, fn) {
+  SELFTEST.n++;
+  try { fn(); SELFTEST.pass++; SELFTEST.lines.push({ ok: true, idx: SELFTEST.n, name: name }); }
+  catch (e) { SELFTEST.fail++; SELFTEST.lines.push({ ok: false, idx: SELFTEST.n, name: name, msg: e.message || String(e) }); }
+}
+async function ta(name, fn) {
+  SELFTEST.n++;
+  try { await fn(); SELFTEST.pass++; SELFTEST.lines.push({ ok: true, idx: SELFTEST.n, name: name }); }
+  catch (e) { SELFTEST.fail++; SELFTEST.lines.push({ ok: false, idx: SELFTEST.n, name: name, msg: e.message || String(e) }); }
+}
+
+async function runSelfTest() {
+  /* ---------- 阶段 0：工具与数据层 ---------- */
+  t('esc 转义 HTML 特殊字符', function () {
+    assertEq(esc('<a b="c">&\'d'), '&lt;a b=&quot;c&quot;&gt;&amp;&#39;d', '转义结果');
+  });
+  t('uid 生成 2000 个均不重复', function () {
+    var seen = {}, i;
+    for (i = 0; i < 2000; i++) { var id = uid(); assert(!seen[id], '重复 id: ' + id); seen[id] = true; assert(typeof id === 'string', 'id 非字符串'); }
+  });
+  t('Store 初始为空库且计数为 0', function () {
+    Store.reset();
+    Store.init();
+    assertEq(Store.counts(), { abbr: 0, word: 0, mix: 0 }, '初始计数');
+  });
+  t('addAbbrs 添加条目（缩写自动大写、字段完整）', function () {
+    Store.reset(); Store.init();
+    Store.addAbbrs([{ abbr: 'nasa', zh: '美国国家航空航天局', full: 'National Aeronautics and Space Administration' }]);
+    var c = Store.counts();
+    assertEq(c.abbr, 1, '缩写计数');
+    var e = Store.data().abbreviations[0];
+    assert(typeof e.id === 'string' && e.id.length > 0, '有 id');
+    assertEq(e.abbr, 'NASA', '缩写大写化');
+    assertEq(e.zh, '美国国家航空航天局', '释义');
+    assertEq(e.full, 'National Aeronautics and Space Administration', '原文');
+  });
+  t('updateAbbr 修改指定条目', function () {
+    Store.reset(); Store.init();
+    Store.addAbbrs([{ abbr: 'NASA', zh: '旧释义', full: '旧原文' }]);
+    var id = Store.data().abbreviations[0].id;
+    var ok = Store.updateAbbr(id, { zh: '新释义' });
+    assert(ok, '更新返回 true');
+    var e = Store.findAbbr('NASA');
+    assertEq(e.zh, '新释义', '释义已改');
+    assertEq(e.full, '旧原文', '原文未变');
+  });
+  t('addWords 与 removeWords', function () {
+    Store.reset(); Store.init();
+    Store.addWords([{ word: 'apple', zh: '苹果' }, { word: 'banana', zh: '香蕉' }]);
+    assertEq(Store.counts().word, 2, '两条单词');
+    var id1 = Store.data().words[0].id;
+    var removed = Store.removeWords([id1]);
+    assertEq(removed, 1, '删除 1 条');
+    assertEq(Store.counts().word, 1, '剩 1 条');
+    assertEq(Store.data().words[0].word, 'banana', '剩下的是 banana');
+  });
+  t('持久化：重新 init 后数据一致', function () {
+    Store.reset(); Store.init();
+    Store.addAbbrs([{ abbr: 'AI', zh: '人工智能', full: 'Artificial Intelligence' }]);
+    Store.addWords([{ word: 'cherry', zh: '樱桃' }]);
+    Store._cache = null;              // 模拟重启：内存清空
+    Store.init();                     // 从 localStorage 重新读取
+    assertEq(Store.counts(), { abbr: 1, word: 1, mix: 2 }, '重启后计数');
+    assertEq(Store.findAbbr('AI').zh, '人工智能', '重启后缩写数据');
+    assertEq(Store.findWord('cherry').zh, '樱桃', '重启后单词数据');
+  });
+  t('损坏数据自动恢复为空库并标记', function () {
+    Store.reset(); Store.init();
+    localStorage.setItem(WM.STORAGE_KEY, '{{{not json');
+    Store._cache = null;
+    Store.init();
+    assert(WM.dataRecovered === true, 'dataRecovered 标记');
+    assertEq(Store.counts(), { abbr: 0, word: 0, mix: 0 }, '恢复为空库');
+  });
+  t('exportJSON / importJSON 往返一致', function () {
+    Store.reset(); Store.init();
+    Store.addAbbrs([{ abbr: 'NASA', zh: '美国航天局', full: 'National Aeronautics and Space Administration' }]);
+    Store.addWords([{ word: 'apple', zh: '苹果' }]);
+    var bak = Store.exportJSON();
+    Store.reset(); Store.init();
+    assertEq(Store.counts().mix, 0, 'reset 后为空');
+    Store.importJSON(bak);
+    assertEq(Store.counts(), { abbr: 1, word: 1, mix: 2 }, '恢复后计数');
+    assertEq(Store.findAbbr('NASA').full, 'National Aeronautics and Space Administration', '恢复后数据');
+  });
+  t('importJSON 对非法对象抛出明确错误', function () {
+    Store.reset(); Store.init();
+    var threw1 = false, threw2 = false;
+    try { Store.importJSON(null); } catch (e) { threw1 = true; }
+    try { Store.importJSON({ version: 1 }); } catch (e) { threw2 = true; }
+    assert(threw1 && threw2, '非法输入均抛错');
+  });
+  t('importJSON 对字段错误的条目抛出明确错误', function () {
+    Store.reset(); Store.init();
+    var threw = false;
+    try { Store.importJSON({ abbreviations: [{ abbr: 'X', zh: 1, full: 'Y' }], words: [] }); } catch (e) { threw = true; }
+    assert(threw, '字段类型错误抛错');
+  });
+  t('goto 视图切换（DOM active 类正确）', function () {
+    goto('abbr');
+    assert($('view-abbr').classList.contains('active'), 'abbr 激活');
+    assert(!$('view-home').classList.contains('active'), 'home 隐藏');
+    goto('word'); assert($('view-word').classList.contains('active'), 'word 激活');
+    goto('mix'); assert($('view-mix').classList.contains('active'), 'mix 激活');
+    goto('home'); assert($('view-home').classList.contains('active'), 'home 恢复');
+  });
+  t('renderHome 显示实时条数', function () {
+    Store.reset(); Store.init();
+    Store.addAbbrs([{ abbr: 'AI', zh: '人工智能', full: 'Artificial Intelligence' }]);
+    Store.addWords([{ word: 'a', zh: '一' }, { word: 'b', zh: '二' }]);
+    goto('home');
+    assertEq($('card-abbr-count').textContent, '共 1 条', '缩写卡片');
+    assertEq($('card-word-count').textContent, '共 2 条', '单词卡片');
+    assertEq($('card-mix-count').textContent, '共 3 条', '混搭卡片');
+  });
+
+  /* ---------- 阶段 1：文件解析与导入导出核心 ---------- */
+  var FIX_UTF8_CSV = '77u/6Iux5paH57yp5YaZLOS4reaWh+mHiuS5iSzoi7Hmlofljp/mlocNCk5BU0Es576O5Zu95Zu95a626Iiq56m66Iiq5aSp5bGALE5hdGlvbmFsIEFlcm9uYXV0aWNzIGFuZCBTcGFjZSBBZG1pbmlzdHJhdGlvbg0KUiZELCLnoJTnqbbkuI7lvIDlj5EsIOWunumqjOWupCIsUmVzZWFyY2ggYW5kIERldmVsb3BtZW50DQpXVE8s5LiW55WM6LS45piT57uE57uHLFdvcmxkIFRyYWRlIE9yZ2FuaXphdGlvbg==';
+  var FIX_GBK_CSV = '06LOxNStzsQs1tDOxMrN0uUNCkNQVSzW0NHrtKbA7cb3DQpHUFUszbzQzrSmwO3G9w0KVVNCLM2o08O0rtDQ19zP3w==';
+  var FIX_XLSX = 'UEsDBBQAAAAIAIiYDl3faR5QDAEAALUCAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbK1SyU7DMBD9FcvXKnbLASGUtAeWIyBRPmCwJ4lVb/K4Jf17nLQghAq99DSy36rR1KvBWbbDRCb4hi/EnDP0Kmjju4a/rR+rG84og9dgg8eG75H4almv9xGJFa2nhvc5x1spSfXogESI6AvShuQgl2fqZAS1gQ7l1Xx+LVXwGX2u8ujBl/U9trC1mT0M5fvQI6Elzu4OxDGr4RCjNQpyweXO618p1TFBFOXEod5EmhUClycTRuTvgKPuuSwmGY3sBVJ+AldYcrDyI6TNewgb8b/JiZahbY1CHdTWFYmgmBA09YjZWTFN4cD42fn8iUxyGosLF/n2P9ODekioX3Mqx0IXX8YP768ecjq75SdQSwMEFAAAAAgAiJgOXYcNljNgAQAALAIAABQAAAB4bC9zaGFyZWRTdHJpbmdzLnhtbGVRTUvDQBC9+yuWPXizqT2IaJJSLB4t2ErPSzI2C8km7m6KeupBrF9URC2KBz14iaBQkFJt9dc0Tf0Xbit4SGCZZd6bxxve6MV9z0VN4IL6zMDLuTxGwCzfpqxh4J3a5tIqRkISZhPXZ2DgAxC4aC7oQkikpEwY2JEyWNM0YTngEZHzA2CK2fW5R6RqeUMTAQdiCwdAeq5WyOdXNI9QhpHlh0wq2wJGIaN7IWz8A6YuqKlLc3rem3TbySiKj+91TZq6NsP/uPHgVXE/7bPxx2ma+9PFnUdV09xWqVpKY8l3J374mr23/vTkJYk+VY2fo7jXysiJVGkRF5WAqz+U1BJIRYSqAbEAlWyPMiokn4+lxduLxAvWyxn7p5sk6o8HnXjUii+vMioQQLjlzG3K0ATXDzxgMj1Xr1WyIXWT24vp+2Byd50Mj5JhJo66z10b1TixAVV4gzB6mFpdU+c2fwFQSwMEFAAAAAgAiJgOXdbffJbIAAAAtQEAABoAAAB4bC9fcmVscy93b3JrYm9vay54bWwucmVsc62Qz2rDMAyHX8XovijpYZRRt5cy6HXrHkDYShya2Eby1vbtawb7E+hhh52EJPTp47fZXebJfLDomKKFrmnBcHTJj3Gw8HZ8fliD0ULR05QiW7iywm67eeGJSj3RMGY1lRHVQiglPyGqCzyTNilzrJs+yUyltjJgJneigXHVto8ovxmwZJqDtyAH34E5XjP/hZ36fnS8T+595ljuvMBzkpMG5lKhJAMXC98jxc/SNZUKeF9m9Z8yGkjYvxapSeuP0GL8JYOLuLc3UEsDBBQAAAAIAIiYDl3lu87A5wAAAD4CAAAYAAAAeGwvd29ya3NoZWV0cy9zaGVldDEueG1sbZHhTsMgEMe/+xTkvrsrbZ3TAIvO+AT6AKRla2MLDZBO315cDLmRfePu9+d+hBP773liq/FhdFYC31TAjO1cP9qThM+P9/sdsBC17fXkrJHwYwLs1Z04O/8VBmMiSwNskDDEuDwjhm4wsw4btxibyNH5WcdU+hOGxRvdXy7NE9ZVtcVZjxaUuPTedNRKeHdmPj0kdbu/wwsHFiWEVK+qErgqgd0/e6WMX7MDZXVmmOZnSZ0lNQk3hYSytpBQ9nBb0mRJQ8LbQkLZYyGhbHdb0mZJS8JPhYQyXvzl4QryQoNkQ5hXr34BUEsDBBQAAAAIAIiYDl2dbEO9uQAAABsBAAAPAAAAeGwvd29ya2Jvb2sueG1sjU9LrsIwDLxK5D2kZYGeqrZsEBJr4AChcWlEY1d2+LzbE357VjPWaMYz9eoeR3NF0cDUQDkvwCB17AOdGjjsN7M/MJoceTcyYQP/qLBq6xvL+ch8NtlO2sCQ0lRZq92A0emcJ6Ss9CzRpXzKyeok6LwOiCmOdlEUSxtdIHgnVPJLBvd96HDN3SUipXeI4OhSLq9DmBTa+vVBP2jIxVx69+RlHvLErc87wUgVMpGtL8G2tf3a7HdZ+wBQSwMEFAAAAAgAiJgOXZja64uuAAAAJwEAAAsAAABfcmVscy8ucmVsc43PwQ6CMAwG4FdZepeBB2MMg4sx4WrwAeZWBgHWZZsKb++OYjx4bPr3+9OyXuaJPdGHgayAIsuBoVWkB2sE3NrL7ggsRGm1nMiigBUD1FV5xUnGdBL6wQWWDBsE9DG6E+dB9TjLkJFDmzYd+VnGNHrDnVSjNMj3eX7g/tOArckaLcA3ugDWrg7/sanrBoVnUo8ZbfxR8ZVIsvQGo4Bl4i/y451ozBIKvCr55sHqDVBLAQIUABQAAAAIAIiYDl3faR5QDAEAALUCAAATAAAAAAAAAAAAAAAAAAAAAABbQ29udGVudF9UeXBlc10ueG1sUEsBAhQAFAAAAAgAiJgOXYcNljNgAQAALAIAABQAAAAAAAAAAAAAAAAAPQEAAHhsL3NoYXJlZFN0cmluZ3MueG1sUEsBAhQAFAAAAAgAiJgOXdbffJbIAAAAtQEAABoAAAAAAAAAAAAAAAAAzwIAAHhsL19yZWxzL3dvcmtib29rLnhtbC5yZWxzUEsBAhQAFAAAAAgAiJgOXeW7zsDnAAAAPgIAABgAAAAAAAAAAAAAAAAAzwMAAHhsL3dvcmtzaGVldHMvc2hlZXQxLnhtbFBLAQIUABQAAAAIAIiYDl2dbEO9uQAAABsBAAAPAAAAAAAAAAAAAAAAAOwEAAB4bC93b3JrYm9vay54bWxQSwECFAAUAAAACACImA5dmNrri64AAAAnAQAACwAAAAAAAAAAAAAAAADSBQAAX3JlbHMvLnJlbHNQSwUGAAAAAAYABgCHAQAAqQYAAAAA';
+  t('parseCSV 解析 UTF-8 BOM 中文 CSV（含带逗号的引号字段）', function () {
+    var rows = parseCSV(b64ToBytes(FIX_UTF8_CSV).buffer);
+    assertEq(rows.length, 4, '共 4 行（表头+3 条）');
+    assertEq(rows[0], ['英文缩写', '中文释义', '英文原文'], '表头');
+    assertEq(rows[1], ['NASA', '美国国家航空航天局', 'National Aeronautics and Space Administration'], 'NASA 行');
+    assertEq(rows[2], ['R&D', '研究与开发, 实验室', 'Research and Development'], '引号内逗号保留');
+    assertEq(rows[3], ['WTO', '世界贸易组织', 'World Trade Organization'], 'WTO 行');
+  });
+  t('parseCSV 解析 GBK 编码中文 CSV', function () {
+    var rows = parseCSV(b64ToBytes(FIX_GBK_CSV).buffer);
+    assertEq(rows.length, 4, '共 4 行');
+    assertEq(rows[0], ['英文原文', '中文释义'], '表头');
+    assertEq(rows[1], ['CPU', '中央处理器'], 'CPU 行');
+    assertEq(rows[2], ['GPU', '图形处理器'], 'GPU 行');
+    assertEq(rows[3], ['USB', '通用串行总线'], 'USB 行');
+  });
+  t('parseCSV 处理引号转义与空行过滤', function () {
+    var csv = 'a,"b""c",d\r\n\r\n  \r\ne,f,"g\r\nh"';
+    var rows = parseCSV(new TextEncoder().encode(csv).buffer);
+    assertEq(rows.length, 2, '空行被过滤');
+    assertEq(rows[0], ['a', 'b"c', 'd'], '双引号转义');
+    assertEq(rows[1], ['e', 'f', 'g\r\nh'], '引号内换行保留');
+  });
+  t('toCSV 生成带 BOM 且正确加引号', function () {
+    var out = toCSV([['a,b', 'x'], ['q"w', 'y']]);
+    assert(out.charCodeAt(0) === 0xFEFF, '以 BOM 开头');
+    assert(out.indexOf('"a,b",x\r\n"q""w",y') === 1, '引号包裹正确');
+  });
+  await ta('parseXLSX 解析最小 xlsx 夹具（共享字符串与实体）', async function () {
+    var rows = await parseXLSX(b64ToBytes(FIX_XLSX).buffer);
+    assertEq(rows.length, 4, '共 4 行');
+    assertEq(rows[0], ['英文缩写', '中文释义', '英文原文'], '表头');
+    assertEq(rows[1], ['NASA', '美国国家航空航天局', 'National Aeronautics and Space Administration'], 'NASA 行');
+    assertEq(rows[2], ['R&D', '研究与开发', 'Research and Development'], '&amp; 实体解码');
+    assertEq(rows[3], ['WTO', '世界贸易组织', 'World Trade Organization'], 'WTO 行');
+  });
+  await ta('parseXLSX 对非 xlsx 数据抛出可读错误', async function () {
+    var threw = false, msg = '';
+    try { await parseXLSX(new TextEncoder().encode('这不是zip').buffer); } catch (e) { threw = true; msg = e.message; }
+    assert(threw, '应抛错');
+    assert(msg.indexOf('CSV') >= 0, '错误信息含 CSV 提示：' + msg);
+  });
+  t('validateAbbrField 校验规则（大写化/字母限制/长度）', function () {
+    assertEq(validateAbbrField('nasa').value, 'NASA', '自动大写');
+    assert(validateAbbrField('  nasa  ').ok, '空白修剪');
+    assert(!validateAbbrField('').ok, '空值拒绝');
+    assert(!validateAbbrField('ABC1').ok, '数字拒绝');
+    assert(!validateAbbrField('ABCDEF').ok, '6 位拒绝');
+    assert(validateAbbrField('ABCDE').ok, '5 位允许');
+    assert(!validateAbbrField('中').ok, '中文拒绝');
+  });
+  t('rowsToEntries 缩写：列映射、跳过非法行并记录错误', function () {
+    var rows = [
+      ['nasa', '美国航天局', 'National Aeronautics and Space Administration'],
+      ['ABCDEF', '六位', 'Six Letters'],
+      ['', '空缩写', 'Empty'],
+      ['R&D', '带符号', 'With Symbol'],
+      ['AI', '人工智能', 'Artificial Intelligence']
+    ];
+    var r = rowsToEntries(rows, 'abbr', ['abbr', 'zh', 'full']);
+    assertEq(r.entries.length, 2, '仅 2 条合法');
+    assertEq(r.entries[0].abbr, 'NASA', '大写化');
+    assertEq(r.entries[1].abbr, 'AI', '第二条');
+    assertEq(r.errors.length, 3, '3 条错误');
+    assert(r.errors[0].msg.indexOf('5') >= 0, '超长错误提示');
+  });
+  t('rowsToEntries 单词：两列映射与空值拦截', function () {
+    var rows = [['apple', '苹果'], ['', '空'], ['banana', '']];
+    var r = rowsToEntries(rows, 'word', ['word', 'zh']);
+    assertEq(r.entries.length, 1, '仅 1 条合法');
+    assertEq(r.entries[0].word, 'apple', '内容正确');
+    assertEq(r.errors.length, 2, '2 条错误');
+  });
+  t('findDuplicates 检测库内重复与文件内重复', function () {
+    Store.reset(); Store.init();
+    Store.addAbbrs([{ abbr: 'NASA', zh: '美国航天局', full: 'National Aeronautics and Space Administration' }]);
+    Store.addWords([{ word: 'apple', zh: '苹果' }]);
+    var entries = [
+      { abbr: 'NASA', zh: 'x', full: 'y' },   // 库内重复
+      { abbr: 'WTO', zh: 'x', full: 'y' },    // 新
+      { abbr: 'WTO', zh: 'x2', full: 'y2' },  // 文件内重复
+      { abbr: 'AI', zh: 'x', full: 'y' }      // 新
+    ];
+    var dups = findDuplicates(entries, 'abbr');
+    assertEq(dups.length, 2, '2 个重复');
+    assertEq(dups[0].key, 'NASA', '库内重复');
+    assertEq(dups[0].where, 'db', '来源 db');
+    assertEq(dups[1].key, 'WTO', '文件内重复');
+    assertEq(dups[1].where, 'file', '来源 file');
+    var wdups = findDuplicates([{ word: 'apple', zh: 'x' }, { word: 'pear', zh: 'y' }], 'word');
+    assertEq(wdups.length, 1, '单词重复 1 个');
+  });
+  t('templateRows 与 exportCSVRows 内容正确', function () {
+    var ta2 = templateRows('abbr');
+    assertEq(ta2[0], ['英文缩写', '中文释义', '英文原文'], '缩写模板表头');
+    assertEq(ta2[1][0], 'NASA', '缩写模板示例');
+    var tw = templateRows('word');
+    assertEq(tw[0], ['英文原文', '中文释义'], '单词模板表头');
+    Store.reset(); Store.init();
+    Store.addWords([{ word: 'cherry', zh: '樱桃' }]);
+    var ew = exportCSVRows('word');
+    assertEq(ew[0], ['英文原文', '中文释义'], '导出表头');
+    assertEq(ew[1], ['cherry', '樱桃'], '导出数据行');
+    var ea = exportCSVRows('abbr');
+    assertEq(ea.length, 1, '空库导出仅表头');
+  });
+
+  /* ---------- 阶段 2：首页与数据管理 ---------- */
+  t('首页卡片点击进入对应视图，返回按钮回到首页', function () {
+    function clickCard(v) {
+      var b = $('view-home').querySelector('[data-goto="' + v + '"]');
+      assert(b, '卡片存在: ' + v);
+      b.click();
+    }
+    clickCard('abbr'); assert($('view-abbr').classList.contains('active'), 'abbr 激活');
+    $('view-abbr').querySelector('.js-back').click();
+    assert($('view-home').classList.contains('active'), '返回 home');
+    clickCard('word'); assert($('view-word').classList.contains('active'), 'word 激活');
+    $('view-word').querySelector('.js-back').click();
+    clickCard('mix'); assert($('view-mix').classList.contains('active'), 'mix 激活');
+    $('view-mix').querySelector('.js-back').click();
+    assert($('view-home').classList.contains('active'), '最终回到 home');
+  });
+  t('CSV 导出选择器：按所选类型导出并关闭弹窗', function () {
+    var calls = [];
+    var orig = exportCSVFile;
+    exportCSVFile = function (t) { calls.push(t); };
+    try {
+      openCSVExportChooser();
+      var modal = $('modal-root').querySelector('.modal');
+      assert(modal, '弹窗打开');
+      var btns = $('modal-root').querySelectorAll('.modal-foot .btn');
+      var btnAbbr = null, btnBoth = null;
+      btns.forEach(function (b) { if (b.textContent === '缩写表') btnAbbr = b; if (b.textContent === '两份都要') btnBoth = b; });
+      assert(btnAbbr && btnBoth, '选项齐全');
+      btnAbbr.click();
+      assertEq(calls, ['abbr'], '导出缩写表');
+      assert($('modal-root').innerHTML === '', '弹窗已关闭');
+      openCSVExportChooser();
+      $('modal-root').querySelectorAll('.modal-foot .btn').forEach(function (b) { if (b.textContent === '两份都要') b.click(); });
+      assertEq(calls, ['abbr', 'abbr', 'word'], '两份都要分别导出');
+    } finally { exportCSVFile = orig; }
+  });
+  t('模板选择器：按所选类型下载模板', function () {
+    var calls = [];
+    var orig = downloadTemplate;
+    downloadTemplate = function (t) { calls.push(t); };
+    try {
+      openTemplateChooser();
+      $('modal-root').querySelectorAll('.modal-foot .btn').forEach(function (b) { if (b.textContent === '单词模板（2 列）') b.click(); });
+      assertEq(calls, ['word'], '下载单词模板');
+      openTemplateChooser();
+      $('modal-root').querySelectorAll('.modal-foot .btn').forEach(function (b) { if (b.textContent === '缩写模板（3 列）') b.click(); });
+      assertEq(calls, ['word', 'abbr'], '下载缩写模板');
+    } finally { downloadTemplate = orig; }
+  });
+  t('validateBackup 校验备份结构', function () {
+    assert(!validateBackup(null).ok, 'null 拒绝');
+    assert(!validateBackup({}).ok, '空对象拒绝');
+    assert(!validateBackup('x').ok, '字符串拒绝');
+    assert(validateBackup({ abbreviations: [], words: [] }).ok, '空备份合法');
+    assert(validateBackup({ abbreviations: [{ abbr: 'A', zh: 'x', full: 'y' }], words: [] }).ok, '合法缩写条目');
+    assert(!validateBackup({ abbreviations: [{ abbr: 'A', zh: 1, full: 'y' }], words: [] }).ok, '缩写字段类型错误拒绝');
+    assert(!validateBackup({ abbreviations: [], words: [{ word: 'a', zh: 2 }] }).ok, '单词字段类型错误拒绝');
+  });
+  await ta('恢复备份：有效文件经二次确认后整体替换数据', async function () {
+    Store.reset(); Store.init();
+    Store.addWords([{ word: 'old', zh: '旧数据' }]);
+    var bak = { app: 'word-memory', version: 1, abbreviations: [{ id: 'x1', abbr: 'AI', zh: '人工智能', full: 'Artificial Intelligence' }], words: [{ id: 'x2', word: 'apple', zh: '苹果' }] };
+    await handleRestoreFile(new File([JSON.stringify(bak)], 'backup.json', { type: 'application/json' }));
+    var modal = $('modal-root').querySelector('.modal');
+    assert(modal, '确认弹窗已出现');
+    var desc = $('modal-root').querySelector('.modal-desc').textContent;
+    assert(desc.indexOf('1 条缩写') >= 0 && desc.indexOf('1 条单词') >= 0, '弹窗显示备份计数');
+    var okBtn = null;
+    $('modal-root').querySelectorAll('.modal-foot .btn').forEach(function (b) { if (b.classList.contains('btn-danger')) okBtn = b; });
+    assert(okBtn, '有红色确认按钮');
+    okBtn.click();
+    assertEq(Store.counts(), { abbr: 1, word: 1, mix: 2 }, '数据已整体替换');
+    assertEq(Store.findAbbr('AI').zh, '人工智能', '新数据正确');
+  });
+  await ta('恢复备份：取消操作不改变数据', async function () {
+    Store.reset(); Store.init();
+    Store.addWords([{ word: 'keep', zh: '保留' }]);
+    var bak = { abbreviations: [{ abbr: 'AI', zh: '人工智能', full: 'Artificial Intelligence' }], words: [] };
+    await handleRestoreFile(new File([JSON.stringify(bak)], 'b.json'));
+    assert($('modal-root').querySelector('.modal'), '弹窗出现');
+    var cancelBtn = null;
+    $('modal-root').querySelectorAll('.modal-foot .btn').forEach(function (b) { if (b.textContent === '取消') cancelBtn = b; });
+    assert(cancelBtn, '有取消按钮');
+    cancelBtn.click();
+    assertEq(Store.counts(), { abbr: 0, word: 1, mix: 1 }, '数据未变');
+    assertEq(Store.data().words[0].word, 'keep', '原数据保留');
+  });
+  await ta('恢复备份：无效文件提示错误且不影响数据', async function () {
+    Store.reset(); Store.init();
+    Store.addWords([{ word: 'keep', zh: '保留' }]);
+    await handleRestoreFile(new File(['not a json'], 'bad.json'));
+    assert(!$('modal-root').querySelector('.modal'), '不弹确认框');
+    var toasts = $('toast-root').children;
+    assert(toasts.length > 0, '有错误提示');
+    assert(toasts[toasts.length - 1].textContent.indexOf('失败') >= 0, '提示含"失败"');
+    assertEq(Store.counts().mix, 1, '数据未变');
+  });
+  await ta('恢复备份：结构无效 JSON 提示缺少字段', async function () {
+    await handleRestoreFile(new File([JSON.stringify({ foo: 1 })], 'bad2.json'));
+    assert(!$('modal-root').querySelector('.modal'), '不弹确认框');
+    var toasts = $('toast-root').children;
+    assert(toasts[toasts.length - 1].textContent.indexOf('字段') >= 0, '提示缺少字段');
+  });
+  t('导出备份按钮可用并给出提示', function () {
+    var dl = [];
+    var orig = downloadBlob;
+    downloadBlob = function (name, blob) { dl.push({ name: name, size: blob && blob.size }); };
+    try {
+      $('toast-root').innerHTML = '';
+      $('btn-export-json').click();
+      assertEq(dl.length, 1, '触发一次下载');
+      assert(dl[0].name.indexOf('word-memory-backup') === 0, '文件名正确');
+      assert(dl[0].size > 0, '文件非空');
+      var toasts = $('toast-root').children;
+      assert(toasts.length > 0, '有提示');
+      assert(toasts[toasts.length - 1].textContent.indexOf('导出') >= 0, '提示内容');
+    } finally { downloadBlob = orig; }
+  });
+
+  /* ---------- 阶段 3：列表页通用能力 ---------- */
+  function seedData() {
+    Store.reset(); Store.init();
+    Store.addAbbrs([
+      { abbr: 'NASA', zh: '美国国家航空航天局', full: 'National Aeronautics and Space Administration' },
+      { abbr: 'AI', zh: '人工智能', full: 'Artificial Intelligence' },
+      { abbr: 'WTO', zh: '世界贸易组织', full: 'World Trade Organization' }
+    ]);
+    Store.addWords([
+      { word: 'apple', zh: '苹果' },
+      { word: 'banana', zh: '香蕉' }
+    ]);
+  }
+  function findCell(view, key, text) {
+    var tds = $('wrap-' + view).querySelectorAll('td[data-key]');
+    for (var i = 0; i < tds.length; i++) {
+      if (tds[i].getAttribute('data-key') === key && tds[i].textContent.indexOf(text) === 0) return tds[i];
+    }
+    return null;
+  }
+  function colTexts(view, key) {
+    var out = [];
+    $('wrap-' + view).querySelectorAll('td[data-key="' + key + '"]').forEach(function (td) { out.push(td.textContent); });
+    return out;
+  }
+  function clickModalBtn(text) {
+    var found = null;
+    $('modal-root').querySelectorAll('.modal-foot .btn').forEach(function (b) { if (b.textContent === text) found = b; });
+    assert(found, '弹窗按钮存在: ' + text);
+    found.click();
+  }
+  function clickToolbarBtn(view, text) {
+    var found = null;
+    $('toolbar-' + view).querySelectorAll('.btn').forEach(function (b) { if (b.textContent === text) found = b; });
+    assert(found, '工具栏按钮存在: ' + text);
+    found.click();
+  }
+  function pointerDown(elTarget, x, y) {
+    elTarget.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, button: 0, pointerId: 1 }));
+  }
+  function pointerUp(elTarget) {
+    elTarget.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 5, clientY: 5, button: 0, pointerId: 1 }));
+  }
+
+  t('列表渲染：列数与列顺序正确，表格为单一整体（同步滚动结构）', function () {
+    seedData();
+    goto('abbr');
+    var ths = $('wrap-abbr').querySelectorAll('thead th');
+    assertEq([ths[0].textContent, ths[1].textContent, ths[2].textContent], ['英文缩写', '中文释义', '英文原文'], '缩写表头');
+    assertEq($('wrap-abbr').querySelectorAll('table').length, 1, '缩写页仅一张表');
+    assertEq($('wrap-abbr').querySelectorAll('tbody tr').length, 3, '缩写 3 行');
+    assertEq($('wrap-abbr').querySelectorAll('tbody tr')[0].children.length, 3, '每行 3 格');
+    goto('word');
+    var ths2 = $('wrap-word').querySelectorAll('thead th');
+    assertEq([ths2[0].textContent, ths2[1].textContent], ['英文原文', '中文释义'], '单词表头');
+    assertEq($('wrap-word').querySelectorAll('table').length, 1, '单词页仅一张表');
+    assertEq($('wrap-word').querySelectorAll('tbody tr').length, 2, '单词 2 行');
+    assertEq($('wrap-word').querySelectorAll('tbody tr')[0].children.length, 2, '每行 2 格');
+  });
+  t('正序：按第一列英文字典序升序（不区分大小写），按钮高亮', function () {
+    seedData();
+    goto('abbr');
+    $('sort-asc-abbr').click();
+    assertEq(colTexts('abbr', 'abbr'), ['AI', 'NASA', 'WTO'], '缩写升序');
+    assert($('sort-asc-abbr').classList.contains('active'), '正序按钮高亮');
+    assert(!$('sort-shuffle-abbr').classList.contains('active'), '乱序按钮不高亮');
+    goto('word');
+    $('sort-asc-word').click();
+    assertEq(colTexts('word', 'word'), ['apple', 'banana'], '单词升序');
+    Store.reset(); Store.init();
+    Store.addWords([{ word: 'Banana', zh: '香蕉' }, { word: 'apple', zh: '苹果' }, { word: 'Cherry', zh: '樱桃' }]);
+    goto('word');
+    assertEq(colTexts('word', 'word'), ['apple', 'Banana', 'Cherry'], '大小写不敏感');
+  });
+  t('乱序：是有效排列且多次洗牌结果不同', function () {
+    seedData();
+    goto('abbr');
+    var seen = {}, i;
+    for (i = 0; i < 5; i++) {
+      $('sort-shuffle-abbr').click();
+      var order = colTexts('abbr', 'abbr');
+      assertEq(order.length, 3, '条数不变');
+      assert(order.indexOf('AI') >= 0 && order.indexOf('NASA') >= 0 && order.indexOf('WTO') >= 0, '包含全部条目');
+      seen[order.join('|')] = true;
+    }
+    assert(Object.keys(seen).length >= 2, '多次洗牌结果不同');
+    assert($('sort-shuffle-abbr').classList.contains('active'), '乱序按钮高亮');
+  });
+  t('排序状态会话内保持，切换页面后不重置', function () {
+    seedData();
+    goto('abbr');
+    $('sort-shuffle-abbr').click();
+    var o1 = colTexts('abbr', 'abbr');
+    goto('word');
+    goto('abbr');
+    assertEq(state.sort.abbr, 'shuffle', '仍为乱序');
+    assertEq(colTexts('abbr', 'abbr'), o1, '顺序保持');
+    $('sort-asc-abbr').click();
+    assertEq(state.sort.abbr, 'asc', '可切回正序');
+  });
+  t('新增后正序自动归位', function () {
+    seedData();
+    goto('abbr');
+    $('sort-asc-abbr').click();
+    Store.addAbbrs([{ abbr: 'BBC', zh: '英国广播公司', full: 'British Broadcasting Corporation' }]);
+    goto('abbr');
+    assertEq(colTexts('abbr', 'abbr'), ['AI', 'BBC', 'NASA', 'WTO'], 'BBC 按序归位');
+  });
+  await ta('长按单元格打开编辑弹窗（预填当前值），保存后数据更新', async function () {
+    seedData();
+    goto('abbr');
+    var cell = findCell('abbr', 'zh', '人工智能');
+    assert(cell, '找到 AI 释义单元格');
+    pointerDown(cell, 5, 5);
+    await sleep(560);
+    pointerUp(cell);
+    var modal = $('modal-root').querySelector('.modal');
+    assert(modal, '编辑弹窗打开');
+    assertEq($('edit-input').value, '人工智能', '预填当前值');
+    $('edit-input').value = '人工智能（AI）';
+    clickModalBtn('保存');
+    assert(!$('modal-root').querySelector('.modal'), '弹窗关闭');
+    assertEq(Store.findAbbr('AI').zh, '人工智能（AI）', '数据已更新');
+    assert(findCell('abbr', 'zh', '人工智能（AI）'), '单元格已更新');
+  });
+  await ta('长按后移动超过 10px 视为滑动，不触发编辑', async function () {
+    seedData();
+    goto('abbr');
+    var cell = findCell('abbr', 'abbr', 'NASA');
+    assert(cell, '找到 NASA 单元格');
+    pointerDown(cell, 5, 5);
+    cell.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 30, clientY: 5, button: 0, pointerId: 1 }));
+    await sleep(560);
+    pointerUp(cell);
+    assert(!$('modal-root').querySelector('.modal'), '未触发编辑');
+  });
+  await ta('编辑缩写超过 5 位被拒绝，弹窗保持打开', async function () {
+    seedData();
+    goto('abbr');
+    var cell = findCell('abbr', 'abbr', 'NASA');
+    pointerDown(cell, 5, 5);
+    await sleep(560);
+    pointerUp(cell);
+    assert($('modal-root').querySelector('.modal'), '弹窗打开');
+    $('edit-input').value = 'ABCDEF';
+    clickModalBtn('保存');
+    assert($('modal-root').querySelector('.modal'), '弹窗未关闭');
+    var err = $('edit-err');
+    assert(err.textContent.indexOf('5') >= 0, '错误提示含长度限制');
+    assert(!Store.findAbbr('ABCDEF'), '数据未写入');
+    closeModal();
+  });
+  await ta('编辑空内容被拦截', async function () {
+    seedData();
+    goto('word');
+    var cell = findCell('word', 'zh', '苹果');
+    pointerDown(cell, 5, 5);
+    await sleep(560);
+    pointerUp(cell);
+    $('edit-input').value = '';
+    clickModalBtn('保存');
+    assert($('modal-root').querySelector('.modal'), '弹窗未关闭');
+    assert($('edit-err').textContent.indexOf('不能为空') >= 0, '空值提示');
+    assertEq(Store.findWord('apple').zh, '苹果', '数据未变');
+    closeModal();
+  });
+  t('批量新增：一次录入多条全部保存成功', function () {
+    seedData();
+    goto('abbr');
+    clickToolbarBtn('abbr', '＋ 新增');
+    assert($('modal-root').querySelector('.modal'), '弹窗打开');
+    var rows = $('modal-root').querySelectorAll('.batch-row');
+    assertEq(rows.length, 1, '初始 1 行');
+    rows[0].querySelectorAll('input')[0].value = 'BBC';
+    rows[0].querySelectorAll('input')[1].value = '英国广播公司';
+    rows[0].querySelectorAll('input')[2].value = 'British Broadcasting Corporation';
+    $('batch-add-more').click();
+    rows = $('modal-root').querySelectorAll('.batch-row');
+    assertEq(rows.length, 2, '添加第 2 行');
+    rows[1].querySelectorAll('input')[0].value = 'cd';
+    rows[1].querySelectorAll('input')[1].value = '光盘';
+    rows[1].querySelectorAll('input')[2].value = 'Compact Disc';
+    clickModalBtn('保存全部');
+    assert(!$('modal-root').querySelector('.modal'), '弹窗关闭');
+    assertEq(Store.counts().abbr, 5, '新增 2 条');
+    assertEq(Store.findAbbr('BBC').zh, '英国广播公司', 'BBC 已保存');
+    assertEq(Store.findAbbr('CD').full, 'Compact Disc', 'cd 自动大写');
+    assert(findCell('abbr', 'abbr', 'BBC'), '渲染出现 BBC');
+  });
+  t('批量新增：无效行标红并阻止保存', function () {
+    seedData();
+    goto('abbr');
+    clickToolbarBtn('abbr', '＋ 新增');
+    var rows = $('modal-root').querySelectorAll('.batch-row');
+    rows[0].querySelectorAll('input')[0].value = 'ABCDEF';
+    rows[0].querySelectorAll('input')[1].value = '释义';
+    rows[0].querySelectorAll('input')[2].value = 'Full';
+    clickModalBtn('保存全部');
+    assert($('modal-root').querySelector('.modal'), '弹窗未关闭');
+    assert($('batch-err').textContent.indexOf('第 1 行') >= 0, '显示行级错误');
+    assert(rows[0].querySelector('input.invalid'), '输入框标红');
+    assertEq(Store.counts().abbr, 3, '数据未变');
+    closeModal();
+  });
+  t('删除模式：勾选多条经二次确认后删除，取消则保留', function () {
+    seedData();
+    goto('word');
+    clickToolbarBtn('word', '☑ 删除模式');
+    var cbs = $('wrap-word').querySelectorAll('td.del-check input');
+    assertEq(cbs.length, 2, '出现两个勾选框');
+    cbs[0].click(); cbs[1].click();
+    var delBtn = $('toolbar-word').querySelector('.btn-danger');
+    assertEq(delBtn.textContent, '删除所选(2)', '计数正确');
+    delBtn.click();
+    assert($('modal-root').querySelector('.modal'), '确认弹窗出现');
+    clickModalBtn('取消');
+    assertEq(Store.counts().word, 2, '取消后未删除');
+    assertEq($('toolbar-word').querySelector('.btn-danger').textContent, '删除所选(2)', '勾选保留');
+    $('toolbar-word').querySelector('.btn-danger').click();
+    clickModalBtn('确定删除');
+    assertEq(Store.counts().word, 0, '已全部删除');
+    assert($('wrap-word').querySelector('.empty'), '空库引导出现');
+    clickToolbarBtn('word', '取消');
+    assert(!state.delMode.word, '退出删除模式');
+    assertEq($('wrap-word').querySelectorAll('td.del-check').length, 0, '勾选框消失');
+  });
+  t('删除模式：全选与批量删除', function () {
+    seedData();
+    goto('abbr');
+    clickToolbarBtn('abbr', '☑ 删除模式');
+    clickToolbarBtn('abbr', '全选');
+    assertEq($('toolbar-abbr').querySelector('.btn-danger').textContent, '删除所选(3)', '全选 3 条');
+    $('toolbar-abbr').querySelector('.btn-danger').click();
+    clickModalBtn('确定删除');
+    assertEq(Store.counts().abbr, 0, '3 条全部删除');
+    clickToolbarBtn('abbr', '取消');
+    assert(!state.delMode.abbr, '退出删除模式');
+  });
+  t('空库显示引导页（新增/导入按钮）', function () {
+    Store.reset(); Store.init();
+    goto('abbr');
+    var em = $('wrap-abbr').querySelector('.empty');
+    assert(em, '缩写空库引导');
+    assert(em.textContent.indexOf('手动新增') >= 0 && em.textContent.indexOf('导入') >= 0, '引导按钮齐全');
+    goto('word');
+    assert($('wrap-word').querySelector('.empty'), '单词空库引导');
+  });
+
+  /* ---------- 阶段 4：混搭页 ---------- */
+  t('混搭页合并渲染：条数=缩写+单词，缩写行带徽章', function () {
+    seedData();
+    goto('mix');
+    assertEq($('wrap-mix').querySelectorAll('tbody tr').length, 5, '合并 5 行');
+    assertEq($('wrap-mix').querySelectorAll('.badge-abbr').length, 3, '3 个缩写徽章');
+    var ths = $('wrap-mix').querySelectorAll('thead th');
+    assertEq([ths[0].textContent, ths[1].textContent], ['英文缩写/英文原文', '中文释义'], '混搭表头');
+  });
+  t('混搭页正序按第一列字典序（缩写与单词混合、不区分大小写）', function () {
+    Store.reset(); Store.init();
+    Store.addAbbrs([
+      { abbr: 'NASA', zh: '美国国家航空航天局', full: 'National Aeronautics and Space Administration' },
+      { abbr: 'AI', zh: '人工智能', full: 'Artificial Intelligence' },
+      { abbr: 'WTO', zh: '世界贸易组织', full: 'World Trade Organization' }
+    ]);
+    Store.addWords([{ word: 'apple', zh: '苹果' }, { word: 'banana', zh: '香蕉' }]);
+    goto('mix');
+    $('sort-asc-mix').click();
+    var firsts = [];
+    $('wrap-mix').querySelectorAll('td[data-key="first"]').forEach(function (td) { firsts.push(td.textContent.replace('缩写', '')); });
+    assertEq(firsts, ['AI', 'apple', 'banana', 'NASA', 'WTO'], '混合字典序');
+  });
+  t('混搭页乱序为有效排列且可重新洗牌', function () {
+    seedData();
+    goto('mix');
+    var seen = {}, i;
+    for (i = 0; i < 5; i++) {
+      $('sort-shuffle-mix').click();
+      var order = [];
+      $('wrap-mix').querySelectorAll('td[data-key="first"]').forEach(function (td) { order.push(td.getAttribute('data-id')); });
+      assertEq(order.length, 5, '条数不变');
+      assertEq(new Set(order).size, 5, '无重复条目');
+      seen[order.join('|')] = true;
+    }
+    assert(Object.keys(seen).length >= 2, '多次洗牌结果不同');
+  });
+  await ta('长按缩写行进入聚焦：仅剩一行并展开英文原文', async function () {
+    seedData();
+    goto('mix');
+    var cell = $('wrap-mix').querySelector('td[data-key="first"][data-kind="abbr"]');
+    assert(cell, '找到缩写行单元格');
+    var targetId = cell.getAttribute('data-id');
+    pointerDown(cell, 5, 5);
+    await sleep(560);
+    pointerUp(cell);
+    assert($('focus-hint').classList.contains('on'), '提示条显示');
+    assertEq($('wrap-mix').querySelectorAll('tbody tr').length, 1, '仅剩 1 行');
+    var focusRow = $('wrap-mix').querySelector('tr.focus-row');
+    assert(focusRow, '聚焦行卡片样式');
+    assertEq(focusRow.getAttribute('data-id'), targetId, '聚焦的是长按的那行');
+    var full = $('wrap-mix').querySelector('.focus-full');
+    var it = findMixItem(targetId);
+    assert(full && full.textContent === it.entry.full, '展开显示英文原文');
+    assert($('sort-asc-mix').disabled && $('sort-shuffle-mix').disabled, '排序按钮禁用');
+  });
+  await ta('聚焦模式下再次长按恢复完整列表', async function () {
+    var cell = $('wrap-mix').querySelector('tr.focus-row td');
+    pointerDown(cell, 5, 5);
+    await sleep(560);
+    pointerUp(cell);
+    assert(!$('focus-hint').classList.contains('on'), '提示条隐藏');
+    assertEq($('wrap-mix').querySelectorAll('tbody tr').length, 5, '恢复 5 行');
+    assert(!$('sort-asc-mix').disabled, '排序按钮恢复可用');
+    assertEq(state.mixFocusId, null, '聚焦状态清除');
+  });
+  await ta('混搭页长按单词行弹出编辑框，修改后同步', async function () {
+    seedData();
+    goto('mix');
+    var cell = null;
+    $('wrap-mix').querySelectorAll('td[data-kind="word"][data-key="zh"]').forEach(function (td) { if (td.textContent.indexOf('苹果') === 0) cell = td; });
+    assert(cell, '找到 apple 释义单元格');
+    pointerDown(cell, 5, 5);
+    await sleep(560);
+    pointerUp(cell);
+    var modal = $('modal-root').querySelector('.modal');
+    assert(modal, '编辑弹窗打开');
+    assertEq($('edit-input').value, '苹果', '预填当前值');
+    $('edit-input').value = '苹果（水果）';
+    clickModalBtn('保存');
+    assertEq(Store.findWord('apple').zh, '苹果（水果）', '数据已更新');
+    var updated = false;
+    $('wrap-mix').querySelectorAll('td[data-key="zh"]').forEach(function (td) { if (td.textContent.indexOf('苹果（水果）') === 0) updated = true; });
+    assert(updated, '混搭页已同步显示');
+  });
+  t('混搭页无新增/删除入口（底部栏仅朗读按钮），空库引导回首页', function () {
+    seedData();
+    goto('mix');
+    assert($('view-mix').querySelector('.toolbar'), '混搭页有底部栏');
+    var tbBtns = $('toolbar-mix').querySelectorAll('.btn');
+    assertEq(tbBtns.length, 1, '底部栏仅一个按钮');
+    assertEq(tbBtns[0].id, 'read-btn-mix', '该按钮是朗读按钮');
+    assertEq($('wrap-mix').querySelectorAll('button').length, 0, '列表内无操作按钮');
+    Store.reset(); Store.init();
+    goto('mix');
+    var em = $('wrap-mix').querySelector('.empty');
+    assert(em, '空库引导');
+    em.querySelector('button').click();
+    assert($('view-home').classList.contains('active'), '回到首页');
+  });
+  t('聚焦模式下点返回直接回首页，重新进入混搭恢复列表', function () {
+    seedData();
+    goto('mix');
+    var cell = $('wrap-mix').querySelector('td[data-kind="abbr"]');
+    enterFocus(cell.getAttribute('data-id'));
+    assert(state.mixFocusId, '进入聚焦');
+    $('view-mix').querySelector('.js-back').click();
+    assert($('view-home').classList.contains('active'), '返回首页');
+    assertEq(state.mixFocusId, null, '聚焦状态已清除');
+    goto('mix');
+    assertEq($('wrap-mix').querySelectorAll('tbody tr').length, 5, '重新进入为完整列表');
+  });
+
+  /* ---------- 阶段 5：导入向导 ---------- */
+  await ta('导入向导：CSV 自动识别类型与表头、列映射自动猜测、无重复直接导入', async function () {
+    Store.reset(); Store.init();
+    var csv = toCSV([
+      ['英文缩写', '中文释义', '英文原文'],
+      ['AI', '人工智能', 'Artificial Intelligence'],
+      ['BBC', '英国广播公司', 'British Broadcasting Corporation']
+    ]);
+    await startImportWizard(new File([csv], 'abbr.csv', { type: 'text/csv' }));
+    assert(importCtx, '向导上下文建立');
+    assertEq(importCtx.type, 'abbr', '自动识别为缩写表');
+    assertEq(importCtx.hasHeader, true, '自动识别表头');
+    assert($('modal-root').querySelector('.modal'), '第 1 步弹窗');
+    clickModalBtn('下一步');
+    assertEq($('wiz-map-0').value, 'abbr', '第 1 列映射为缩写');
+    assertEq($('wiz-map-1').value, 'zh', '第 2 列映射为释义');
+    assertEq($('wiz-map-2').value, 'full', '第 3 列映射为原文');
+    clickModalBtn('下一步');
+    var resText = $('modal-root').querySelector('.modal').textContent;
+    assert(resText.indexOf('新增 2') >= 0, '结果：新增 2');
+    assert(resText.indexOf('失败 0') >= 0, '结果：失败 0');
+    assertEq(Store.counts().abbr, 2, '已入库');
+    assert(Store.findAbbr('AI'), 'AI 已保存');
+    clickModalBtn('完成');
+    assert(!$('modal-root').querySelector('.modal'), '弹窗关闭');
+  });
+  await ta('导入向导：xlsx 文件导入，校验失败行计入结果', async function () {
+    Store.reset(); Store.init();
+    var f = new File([b64ToBytes(FIX_XLSX)], 'abbr.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    await startImportWizard(f);
+    assertEq(importCtx.rows.length, 4, '解析 4 行');
+    assertEq(importCtx.type, 'abbr', '识别为缩写表');
+    clickModalBtn('下一步');
+    clickModalBtn('下一步');
+    var resText = $('modal-root').querySelector('.modal').textContent;
+    assert(resText.indexOf('新增 2') >= 0, '结果：新增 2（NASA、WTO）');
+    assert(resText.indexOf('失败 1') >= 0, '结果：失败 1（R&D 含符号）');
+    assert(resText.indexOf('第 2 行') >= 0, '失败明细显示数据行号（不含表头）');
+    assertEq(Store.counts().abbr, 2, '入库 2 条');
+    clickModalBtn('完成');
+  });
+  await ta('导入向导：重复逐条选择处理方式，支持对剩余应用同样选择', async function () {
+    Store.reset(); Store.init();
+    Store.addAbbrs([{ abbr: 'NASA', zh: '旧释义', full: 'Old Full' }]);
+    var csv = toCSV([
+      ['英文缩写', '中文释义', '英文原文'],
+      ['NASA', '美国国家航空航天局', 'National Aeronautics and Space Administration'],
+      ['WTO', '世界贸易组织', 'World Trade Organization'],
+      ['WTO', '世界贸易组织(新)', 'World Trade Organization New'],
+      ['AI', '人工智能', 'Artificial Intelligence']
+    ]);
+    await startImportWizard(new File([csv], 'dup.csv'));
+    clickModalBtn('下一步');
+    clickModalBtn('下一步');
+    var dupRows = $('modal-root').querySelectorAll('.dup-row');
+    assertEq(dupRows.length, 2, '2 条重复（NASA 库内 + WTO 文件内）');
+    assert(dupRows[0].textContent.indexOf('NASA') >= 0, 'NASA 重复行');
+    assert(dupRows[0].textContent.indexOf('词库中已有') >= 0, '库内来源标注');
+    assert(dupRows[1].textContent.indexOf('文件内重复') >= 0, '文件内来源标注');
+    var overwriteBtn = null;
+    dupRows[0].querySelectorAll('.dup-choice').forEach(function (b) { if (b.textContent === '覆盖') overwriteBtn = b; });
+    overwriteBtn.click();
+    assertEq(importCtx.choices[0], 'overwrite', 'NASA 选择覆盖');
+    $('wiz-apply-rest').click();
+    assertEq(importCtx.choices[1], 'overwrite', 'WTO 应用同样选择');
+    clickModalBtn('开始导入');
+    var resText = $('modal-root').querySelector('.modal').textContent;
+    assert(resText.indexOf('新增 2') >= 0, '结果：新增 2（WTO、AI）');
+    assert(resText.indexOf('覆盖 2') >= 0, '结果：覆盖 2（NASA、WTO）');
+    assert(resText.indexOf('跳过重复 0') >= 0, '结果：跳过 0');
+    assertEq(Store.counts().abbr, 3, '库中 3 条');
+    assertEq(Store.findAbbr('NASA').zh, '美国国家航空航天局', 'NASA 已被覆盖');
+    assertEq(Store.findAbbr('WTO').zh, '世界贸易组织(新)', 'WTO 已被覆盖为新值');
+    assert(Store.findAbbr('AI'), 'AI 已新增');
+    clickModalBtn('完成');
+  });
+  await ta('导入向导：重复默认跳过（未选择处理方式）', async function () {
+    Store.reset(); Store.init();
+    Store.addWords([{ word: 'apple', zh: '旧苹果' }]);
+    var csv = toCSV([
+      ['英文原文', '中文释义'],
+      ['apple', '苹果'],
+      ['pear', '梨']
+    ]);
+    await startImportWizard(new File([csv], 'w.csv'));
+    clickModalBtn('下一步');
+    clickModalBtn('下一步');
+    assertEq($('modal-root').querySelectorAll('.dup-row').length, 1, '1 条重复');
+    clickModalBtn('开始导入');
+    var resText = $('modal-root').querySelector('.modal').textContent;
+    assert(resText.indexOf('新增 1') >= 0, '新增 1（pear）');
+    assert(resText.indexOf('跳过重复 1') >= 0, '跳过 1（apple 未选择默认跳过）');
+    assertEq(Store.findWord('apple').zh, '旧苹果', '原数据未被改动');
+    clickModalBtn('完成');
+  });
+  await ta('导入向导：列映射手动调整与必填校验', async function () {
+    Store.reset(); Store.init();
+    var csv = toCSV([
+      ['中文释义', '英文原文', '英文缩写'],
+      ['人工智能', 'Artificial Intelligence', 'AI']
+    ]);
+    await startImportWizard(new File([csv], 'rev.csv'));
+    clickModalBtn('下一步');
+    assertEq($('wiz-map-0').value, 'zh', '第 1 列识别为释义');
+    assertEq($('wiz-map-1').value, 'full', '第 2 列识别为原文');
+    assertEq($('wiz-map-2').value, 'abbr', '第 3 列识别为缩写');
+    $('wiz-map-2').value = '';
+    $('wiz-map-2').dispatchEvent(new Event('change'));
+    clickModalBtn('下一步');
+    assert($('modal-root').querySelector('.modal').textContent.indexOf('缺少列对应') >= 0, '提示缺少列');
+    assert(!importCtx.entries, '未进入下一步');
+    $('wiz-map-2').value = 'abbr';
+    $('wiz-map-2').dispatchEvent(new Event('change'));
+    clickModalBtn('下一步');
+    assertEq(Store.counts().abbr, 1, '导入成功 1 条');
+    assertEq(Store.findAbbr('AI').zh, '人工智能', '列映射正确');
+    clickModalBtn('完成');
+  });
+  await ta('routeImportFile：json 走恢复流程，非法扩展名提示', async function () {
+    Store.reset(); Store.init();
+    Store.addWords([{ word: 'keep', zh: '保留' }]);
+    var bak = { abbreviations: [], words: [{ word: 'apple', zh: '苹果' }] };
+    await routeImportFile(new File([JSON.stringify(bak)], 'b.json', { type: 'application/json' }));
+    assert($('modal-root').querySelector('.modal'), '恢复确认弹窗');
+    clickModalBtn('取消');
+    var toastCount = $('toast-root').children.length;
+    routeImportFile(new File(['x'], 'bad.txt'));
+    assert($('toast-root').children.length > toastCount, '非法扩展名有提示');
+    assertEq(Store.counts().word, 1, '数据未变');
+  });
+  await ta('导入空文件与列数不足文件给出提示', async function () {
+    await startImportWizard(new File([''], 'empty.csv'));
+    assert(!importCtx, '空文件不建立上下文');
+    assert(!$('modal-root').querySelector('.modal'), '空文件无弹窗');
+    var toasts = $('toast-root').children;
+    assert(toasts.length > 0, '空文件有提示');
+    await startImportWizard(new File(['只有一列\nAI'], 'one.csv'));
+    assert(!importCtx, '列数不足不建立上下文');
+  });
+  t('首页与空状态的导入按钮已接入向导', function () {
+    var called = 0;
+    var orig = pickFile;
+    pickFile = function () { called++; };
+    try {
+      $('btn-import').click();
+      assertEq(called, 1, '首页导入按钮触发文件选择');
+      Store.reset(); Store.init();
+      goto('abbr');
+      $('wrap-abbr').querySelectorAll('.empty .btn')[1].click();
+      assertEq(called, 2, '空状态导入按钮触发文件选择');
+    } finally { pickFile = orig; }
+  });
+
+  /* ---------- 阶段 6：打磨与边界 ---------- */
+  t('长按单元格时系统上下文菜单被禁用', function () {
+    seedData();
+    goto('abbr');
+    var cell = findCell('abbr', 'abbr', 'AI');
+    var ev = new Event('contextmenu', { cancelable: true, bubbles: true });
+    cell.dispatchEvent(ev);
+    assert(ev.defaultPrevented, 'contextmenu 被阻止');
+  });
+  t('删除模式下点击行可切换勾选', function () {
+    seedData();
+    goto('abbr');
+    clickToolbarBtn('abbr', '☑ 删除模式');
+    var tr = $('wrap-abbr').querySelector('tbody tr');
+    tr.click();
+    assertEq(state.selected.size, 1, '点击行后勾选 1 条');
+    assertEq($('toolbar-abbr').querySelector('.btn-danger').textContent, '删除所选(1)', '计数更新');
+    tr.click();
+    assertEq(state.selected.size, 0, '再次点击取消勾选');
+    clickToolbarBtn('abbr', '取消');
+  });
+  t('单元格内容安全转义（HTML 不被解释）', function () {
+    Store.reset(); Store.init();
+    Store.addWords([{ word: 'test', zh: '<b>加粗</b> & <img src=x onerror=alert(1)>' }]);
+    goto('word');
+    var cell = findCell('word', 'zh', '<b>加粗</b>');
+    assert(cell, '单元格存在');
+    assertEq(cell.textContent, '<b>加粗</b> & <img src=x onerror=alert(1)>', '文本原样显示');
+    assert(!cell.querySelector('b') && !cell.querySelector('img'), '无 HTML 元素被创建');
+  });
+  t('性能抽查：2000 条数据渲染与排序正常', function () {
+    Store.reset(); Store.init();
+    var bulk = [];
+    for (var i = 0; i < 2000; i++) bulk.push({ abbr: (i).toString(36).toUpperCase(), zh: '释义' + i, full: 'Full Text ' + i });
+    Store.addAbbrs(bulk);
+    var t0 = Date.now();
+    goto('abbr');
+    var t1 = Date.now();
+    assertEq($('wrap-abbr').querySelectorAll('tbody tr').length, 2000, '渲染 2000 行');
+    assert(t1 - t0 < 5000, '渲染耗时在合理范围（' + (t1 - t0) + 'ms）');
+    $('sort-asc-abbr').click();
+    var t2 = Date.now();
+    assert(t2 - t1 < 5000, '排序耗时在合理范围（' + (t2 - t1) + 'ms）');
+    var firsts = colTexts('abbr', 'abbr');
+    assertEq(firsts.length, 2000, '排序后条数不变');
+    var sortedOk = true;
+    for (var k = 1; k < firsts.length; k++) {
+      if (firsts[k - 1].toLowerCase().localeCompare(firsts[k].toLowerCase(), 'en') > 0) { sortedOk = false; break; }
+    }
+    assert(sortedOk, '2000 条按字典序排列');
+    Store.reset(); Store.init();
+  });
+  t('空库下首页与三个页面均正常显示', function () {
+    Store.reset(); Store.init();
+    goto('home');
+    assertEq($('card-abbr-count').textContent, '共 0 条', '首页缩写 0 条');
+    goto('abbr');
+    assert($('wrap-abbr').querySelector('.empty'), '缩写空状态');
+    goto('word');
+    assert($('wrap-word').querySelector('.empty'), '单词空状态');
+    goto('mix');
+    assert($('wrap-mix').querySelector('.empty'), '混搭空状态');
+  });
+
+  /* ---------- 阶段 R1：朗读控制器（v1.1，Mock 引擎） ---------- */
+  function makeMockEngine() {
+    return {
+      available: true,
+      spoken: [],
+      pending: [],
+      cancelled: 0,
+      speak: function (text, lang, onend) { this.spoken.push({ text: text, lang: lang }); this.pending.push(onend); },
+      finishNext: function () { var f = this.pending.shift(); if (f) f(); },
+      cancel: function () { this.cancelled++; this.pending = []; }
+    };
+  }
+
+  t('朗读片段构建：单词行 英文→中文，缩写行 逐字母→中文→原文', function () {
+    var mock = makeMockEngine();
+    Reader.engine = mock;
+    Store.reset(); Store.init();
+    Store.addWords([{ word: 'apple', zh: '苹果' }]);
+    Reader.start('word');
+    assertEq(mock.spoken[0].text, 'apple', '先说 apple');
+    mock.finishNext();
+    assertEq(mock.spoken.map(function (s) { return s.text; }), ['apple', '苹果'], '单词两片段');
+    assertEq(mock.spoken.map(function (s) { return s.lang; }), [LANG_EN, LANG_ZH], '单词语言标记');
+    Reader.stop();
+    mock = makeMockEngine();
+    Reader.engine = mock;
+    Store.reset(); Store.init();
+    Store.addAbbrs([{ abbr: 'NASA', zh: '美国国家航空航天局', full: 'National Aeronautics and Space Administration' }]);
+    Reader.start('abbr');
+    assertEq(mock.spoken[0].text, 'N A S A', '先说缩写逐字母');
+    mock.finishNext();
+    mock.finishNext();
+    assertEq(mock.spoken.map(function (s) { return s.text; }), ['N A S A', '美国国家航空航天局', 'National Aeronautics and Space Administration'], '缩写逐字母三段');
+    assertEq(mock.spoken.map(function (s) { return s.lang; }), [LANG_EN, LANG_ZH, LANG_EN], '缩写语言标记');
+    Reader.stop();
+  });
+  t('buildItemSegments 缩写逐字母拆分', function () {
+    var segs = buildItemSegments({ kind: 'abbr', entry: { abbr: 'AI', zh: '人工智能', full: 'Artificial Intelligence' } });
+    assertEq(segs[0].text, 'A I', 'AI 拆为 A I');
+    assertEq(segs.length, 3, '缩写三段');
+    var segs2 = buildItemSegments({ kind: 'word', entry: { word: 'cherry', zh: '樱桃' } });
+    assertEq(segs2[0].text, 'cherry', '单词原文');
+    assertEq(segs2.length, 2, '单词两段');
+  });
+  t('未指定起始行时从第一行开始并跟随选中态', function () {
+    seedData();
+    Reader.engine = makeMockEngine();
+    Reader.start('abbr');
+    var first = orderedItems('abbr')[0].entry;
+    assertEq(state.readSel.abbr, first.id, '选中态跟随到第一行');
+    assertEq(Reader.queue[0].text, first.abbr.split('').join(' '), '从第一行缩写开始');
+    Reader.stop();
+  });
+  t('指定起始行时从该行开始并跟随选中态', function () {
+    seedData();
+    Reader.engine = makeMockEngine();
+    var wtoId = Store.findAbbr('WTO').id;
+    Reader.start('abbr', wtoId);
+    assertEq(state.readSel.abbr, wtoId, '选中态跟随到起始行');
+    assertEq(Reader.queue[0].text, 'W T O', '从 WTO 缩写开始');
+    Reader.stop();
+  });
+  t('朗读混搭页：缩写行按缩写读法、单词行按单词读法', function () {
+    seedData();
+    state.sort.mix = 'asc'; state.order.mix = null; // 前序测试可能留下乱序，显式回到正序
+    var mock = makeMockEngine();
+    Reader.engine = mock;
+    Reader.start('mix'); // asc：AI, apple, banana, NASA, WTO
+    assertEq(mock.spoken[0].text, 'A I', '先说首个缩写 A I');
+    mock.finishNext();
+    mock.finishNext();
+    assertEq(mock.spoken.slice(0, 3).map(function (s) { return s.text; }), ['A I', '人工智能', 'Artificial Intelligence'], '首个缩写行读法');
+    var idx = -1;
+    for (var i = 0; i < Reader.queue.length; i++) if (Reader.queue[i].text === 'apple') idx = i;
+    assert(idx >= 0, 'apple 在队列中');
+    assertEq(Reader.queue[idx + 1].text, '苹果', 'apple 后接中文释义');
+    Reader.stop();
+  });
+  await ta('行与行之间停顿 0.75 秒', async function () {
+    seedData();
+    var mock = makeMockEngine();
+    Reader.engine = mock;
+    Reader.start('word'); // apple → 苹果 → banana → 香蕉
+    assertEq(mock.spoken.map(function (s) { return s.text; }), ['apple'], '先说 apple');
+    mock.finishNext(); // apple 完 → 同一行苹果，无停顿
+    assertEq(mock.spoken.map(function (s) { return s.text; }), ['apple', '苹果'], '行内片段连续');
+    mock.finishNext(); // 苹果完 → 下一行 banana，停 0.75s
+    assertEq(mock.spoken.length, 2, '停顿期间不读下一行');
+    await sleep(760);
+    assertEq(mock.spoken.length, 3, '停顿后读下一行');
+    assertEq(mock.spoken[2].text, 'banana', '读到 banana');
+    Reader.stop();
+  });
+  await ta('暂停取消发声并保持位置，继续时重读当前片段', async function () {
+    seedData();
+    var mock = makeMockEngine();
+    Reader.engine = mock;
+    Reader.start('word');
+    mock.finishNext(); // apple 完 → 正在读苹果
+    assertEq(Reader.state, 'playing', '朗读中');
+    assertEq(mock.spoken[1].text, '苹果', '正在读苹果');
+    Reader.pause();
+    assertEq(Reader.state, 'paused', '已暂停');
+    assertEq(mock.cancelled, 1, 'cancel 一次');
+    assertEq(mock.pending.length, 0, '未完成的发声被清空');
+    Reader.resume();
+    assertEq(Reader.state, 'playing', '已恢复');
+    assertEq(mock.spoken[2].text, '苹果', '重读被暂停的片段（苹果）');
+    Reader.stop();
+  });
+  await ta('读完最后一行自动停止回到 idle', async function () {
+    seedData();
+    var mock = makeMockEngine();
+    Reader.engine = mock;
+    Reader.start('word');
+    mock.finishNext(); // apple
+    mock.finishNext(); // 苹果 → 触发行间停顿
+    assertEq(Reader.state, 'playing', '等待停顿中仍为朗读态');
+    await sleep(760);
+    assertEq(mock.spoken[2].text, 'banana', '读到 banana');
+    mock.finishNext(); // banana
+    mock.finishNext(); // 香蕉 → 最后一条
+    assertEq(Reader.state, 'idle', '读完后回到 idle');
+    assertEq(Reader.queue.length, 0, '队列清空');
+  });
+  await ta('条目切换时触发 onItemStart（高亮钩子）', async function () {
+    seedData();
+    var mock = makeMockEngine();
+    Reader.engine = mock;
+    var calls = [];
+    Reader.onItemStart = function (id) { calls.push(id); };
+    Reader.start('word');
+    assertEq(calls.length, 1, '第一条目触发回调');
+    assertEq(calls[0], Store.findWord('apple').id, '回调参数为 apple id');
+    mock.finishNext(); mock.finishNext(); // apple、苹果读完，进入停顿
+    await sleep(760);
+    assertEq(calls.length, 2, '第二条目触发回调');
+    assertEq(calls[1], Store.findWord('banana').id, '回调参数为 banana id');
+    Reader.stop();
+    Reader.onItemStart = highlightReadingRow; // 恢复默认高亮
+  });
+  t('朗读结束后恢复默认引擎与空闲态', function () {
+    state.readSel = { abbr: null, word: null, mix: null }; // 清理测试产生的选中态
+    Reader.engine = makeDefaultEngine();
+    assertEq(Reader.state, 'idle', '最终空闲态');
+    assertEq(Reader.queue.length, 0, '队列为空');
+  });
+
+  /* ---------- 阶段 R2：选行交互与朗读按钮 UI（v1.1） ---------- */
+  t('点击行选中、再点取消（选行高亮）', function () {
+    seedData();
+    state.readSel.abbr = null;
+    goto('abbr');
+    var tr = $('wrap-abbr').querySelector('tbody tr');
+    var id = tr.getAttribute('data-id');
+    tr.click();
+    assertEq(state.readSel.abbr, id, '选中该行');
+    assert(tr.classList.contains('row-selected'), '有选中高亮');
+    tr.click();
+    assertEq(state.readSel.abbr, null, '再点取消选中');
+    assert(!tr.classList.contains('row-selected'), '取消高亮');
+  });
+  await ta('长按编辑不误触发选行切换', async function () {
+    seedData();
+    state.readSel.abbr = null;
+    goto('abbr');
+    var cell = findCell('abbr', 'abbr', 'AI');
+    pointerDown(cell, 5, 5);
+    await sleep(560);
+    pointerUp(cell);
+    assert($('modal-root').querySelector('.modal'), '编辑弹窗打开');
+    var tr = cell.closest('tr');
+    tr.dispatchEvent(new MouseEvent('click', { bubbles: true })); // 模拟浏览器随后的 click
+    assertEq(state.readSel.abbr, null, '长按后的 click 被抑制，未切换选行');
+    assert(!tr.classList.contains('row-selected'), '无选中高亮');
+    closeModal();
+  });
+  t('未选中行时点朗读从第一行开始，选中态跟随', function () {
+    seedData();
+    state.readSel = { abbr: null, word: null, mix: null };
+    goto('abbr');
+    var mock = makeMockEngine();
+    Reader.engine = mock;
+    $('read-btn-abbr').click();
+    var first = orderedItems('abbr')[0].entry;
+    assertEq(state.readSel.abbr, first.id, '选中态跟随到第一行');
+    assertEq(mock.spoken[0].text, first.abbr.split('').join(' '), '从第一行开始读');
+    assertEq(Reader.state, 'playing', '进入朗读态');
+    assert($('read-btn-abbr').textContent.indexOf('暂停') >= 0, '按钮变为暂停');
+    Reader.stop();
+  });
+  t('朗读按钮三态切换：朗读 → 暂停 → 继续', function () {
+    seedData();
+    state.readSel = { abbr: null, word: null, mix: null };
+    goto('abbr');
+    var mock = makeMockEngine();
+    Reader.engine = mock;
+    var btn = $('read-btn-abbr');
+    assert(btn.textContent.indexOf('朗读') >= 0, '初始为朗读');
+    btn.click();
+    assert(btn.textContent.indexOf('暂停') >= 0, '变为暂停');
+    assertEq(Reader.state, 'playing', '朗读中');
+    btn.click();
+    assert(btn.textContent.indexOf('继续') >= 0, '变为继续');
+    assertEq(Reader.state, 'paused', '已暂停');
+    assertEq(mock.cancelled, 1, '暂停时 cancel 一次');
+    btn.click();
+    assert(btn.textContent.indexOf('暂停') >= 0, '恢复为暂停');
+    assertEq(Reader.state, 'playing', '已恢复');
+    Reader.stop();
+  });
+  t('删除模式隐藏朗读按钮并停止朗读', function () {
+    seedData();
+    state.readSel = { abbr: null, word: null, mix: null };
+    goto('abbr');
+    Reader.engine = makeMockEngine();
+    $('read-btn-abbr').click();
+    assertEq(Reader.state, 'playing', '朗读中');
+    clickToolbarBtn('abbr', '☑ 删除模式');
+    assertEq(Reader.state, 'idle', '进入删除模式后停止');
+    assert(!$('read-btn-abbr'), '朗读按钮隐藏');
+    clickToolbarBtn('abbr', '取消');
+    assert($('read-btn-abbr'), '退出删除模式后按钮恢复');
+  });
+  t('切换页面自动停止朗读', function () {
+    seedData();
+    state.readSel = { abbr: null, word: null, mix: null };
+    goto('abbr');
+    Reader.engine = makeMockEngine();
+    $('read-btn-abbr').click();
+    assertEq(Reader.state, 'playing', '朗读中');
+    goto('home');
+    assertEq(Reader.state, 'idle', '切页后停止');
+  });
+  t('混搭页聚焦模式下朗读按钮禁用', function () {
+    seedData();
+    goto('mix');
+    var btn = $('read-btn-mix');
+    assert(btn && !btn.disabled, '正常模式可用');
+    var cell = $('wrap-mix').querySelector('td[data-kind="abbr"]');
+    enterFocus(cell.getAttribute('data-id'));
+    btn = $('read-btn-mix');
+    assert(btn && btn.disabled, '聚焦模式禁用');
+    exitFocus();
+    btn = $('read-btn-mix');
+    assert(btn && !btn.disabled, '退出聚焦恢复可用');
+  });
+  t('朗读中当前行有高亮', function () {
+    seedData();
+    state.readSel = { abbr: null, word: null, mix: null };
+    goto('abbr');
+    Reader.engine = makeMockEngine();
+    $('read-btn-abbr').click();
+    var first = orderedItems('abbr')[0].entry;
+    var tr = $('wrap-abbr').querySelector('tr[data-id="' + first.id + '"]');
+    assert(tr && tr.classList.contains('row-reading'), '当前行高亮');
+    Reader.stop();
+    assert(!tr.classList.contains('row-reading'), '停止后清除高亮');
+  });
+  t('空列表朗读按钮禁用', function () {
+    Store.reset(); Store.init();
+    goto('abbr');
+    assert($('read-btn-abbr').disabled, '缩写空列表禁用');
+    goto('word');
+    assert($('read-btn-word').disabled, '单词空列表禁用');
+    goto('mix');
+    assert($('read-btn-mix').disabled, '混搭空列表禁用');
+  });
+
+  /* ---------- 汇总 ---------- */
+  var root = $('selftest-root');
+  root.innerHTML = SELFTEST.lines.map(function (l) {
+    return '<div class="tf ' + (l.ok ? 'pass' : 'fail') + '">T' +
+      ('00' + l.idx).slice(-3) + ' ' + (l.ok ? 'PASS' : 'FAIL') + ' ' + esc(l.name) +
+      (l.ok ? '' : ' — ' + esc(l.msg)) + '</div>';
+  }).join('') +
+    '<div class="summary">' + (SELFTEST.fail === 0 ? 'SELFTEST-OK ' + SELFTEST.pass : 'SELFTEST-FAIL ' + SELFTEST.fail + '/' + SELFTEST.n) + '</div>';
+}
+
+if (typeof location !== 'undefined' && /[?&]selftest/.test(location.search)) { runSelfTest(); }
+</script>
+<script>
+/* PWA 注册：只在 https 或本机调试地址启用；file:// 下自动跳过，不影响原单文件用法。 */
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  var isHttps = location.protocol === 'https:';
+  var isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (!isHttps && !isLocal) return;
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js').catch(function (err) {
+      if (window.console && console.warn) console.warn('[PWA] Service Worker 注册失败：', err);
+    });
+  });
+})();
+</script>
+</body>
+</html>
