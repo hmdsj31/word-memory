@@ -1609,14 +1609,17 @@ function makeDefaultEngine() {
   };
 }
 
-/* 一条目 → 朗读片段：缩写逐字母（NASA → "N A S A"）、英文用英语语音、中文用中文语音 */
-function buildItemSegments(item) {
+/* 一条目 → 朗读片段：英文用英语语音、中文用中文语音。
+ * 缩写页：缩写逐字母（NASA → "N A S A"）→ 中文释义 → 英文原文；
+ * 混搭页的缩写只读界面显示的两列（逐字母 → 中文释义），不读未显示的英文全称；混搭页单词仍读 原文 → 中文。 */
+function buildItemSegments(item, view) {
   if (item.kind === 'abbr') {
-    return [
+    var segs = [
       { text: item.entry.abbr.split('').join(' '), lang: LANG_EN },
-      { text: item.entry.zh, lang: LANG_ZH },
-      { text: item.entry.full, lang: LANG_EN }
+      { text: item.entry.zh, lang: LANG_ZH }
     ];
+    if (view !== 'mix') segs.push({ text: item.entry.full, lang: LANG_EN });
+    return segs;
   }
   return [
     { text: item.entry.word, lang: LANG_EN },
@@ -1706,7 +1709,7 @@ var Reader = {
     this.view = view;
     this.queue = [];
     for (var k = idx; k < items.length; k++) {
-      var segs = buildItemSegments(items[k]);
+      var segs = buildItemSegments(items[k], view);
       for (var s = 0; s < segs.length; s++) this.queue.push({ itemId: items[k].entry.id, text: segs[s].text, lang: segs[s].lang });
     }
     this.pos = 0;
@@ -2789,10 +2792,16 @@ async function runSelfTest() {
     assertEq(mock.spoken.map(function (s) { return s.lang; }), [LANG_EN, LANG_ZH, LANG_EN], '缩写语言标记');
     Reader.stop();
   });
-  t('buildItemSegments 缩写逐字母拆分', function () {
-    var segs = buildItemSegments({ kind: 'abbr', entry: { abbr: 'AI', zh: '人工智能', full: 'Artificial Intelligence' } });
+  t('buildItemSegments 按视图生成片段：缩写页三段、混搭页缩写两段、单词两段', function () {
+    var abbrItem = { kind: 'abbr', entry: { abbr: 'AI', zh: '人工智能', full: 'Artificial Intelligence' } };
+    var segs = buildItemSegments(abbrItem);
     assertEq(segs[0].text, 'A I', 'AI 拆为 A I');
-    assertEq(segs.length, 3, '缩写三段');
+    assertEq(segs.length, 3, '缩写页缩写三段');
+    assertEq(segs[2].text, 'Artificial Intelligence', '缩写页保留英文全称');
+    assertEq(buildItemSegments(abbrItem, 'abbr').length, 3, '显式传 abbr 仍为三段');
+    var segsMix = buildItemSegments(abbrItem, 'mix');
+    assertEq(segsMix.map(function (s) { return s.text; }), ['A I', '人工智能'], '混搭页缩写只读两列');
+    assertEq(segsMix.map(function (s) { return s.lang; }), [LANG_EN, LANG_ZH], '混搭页缩写语言标记');
     var segs2 = buildItemSegments({ kind: 'word', entry: { word: 'cherry', zh: '樱桃' } });
     assertEq(segs2[0].text, 'cherry', '单词原文');
     assertEq(segs2.length, 2, '单词两段');
@@ -2815,20 +2824,29 @@ async function runSelfTest() {
     assertEq(Reader.queue[0].text, 'W T O', '从 WTO 缩写开始');
     Reader.stop();
   });
-  t('朗读混搭页：缩写行按缩写读法、单词行按单词读法', function () {
+  await ta('朗读混搭页：缩写只读界面显示的两列，单词仍读原文→释义', async function () {
     seedData();
     state.sort.mix = 'asc'; state.order.mix = null; // 前序测试可能留下乱序，显式回到正序
+    state.readSel.mix = null;
     var mock = makeMockEngine();
     Reader.engine = mock;
     Reader.start('mix'); // asc：AI, apple, banana, NASA, WTO
     assertEq(mock.spoken[0].text, 'A I', '先说首个缩写 A I');
+    assertEq(mock.spoken[0].lang, LANG_EN, '缩写字母用英语语音');
+    ['Artificial Intelligence', 'National Aeronautics and Space Administration', 'World Trade Organization'].forEach(function (full) {
+      assert(Reader.queue.every(function (seg) { return seg.text !== full; }), '混搭缩写队列不含英文全称：' + full);
+    });
     mock.finishNext();
+    assertEq(mock.spoken.map(function (s) { return s.text; }), ['A I', '人工智能'], '混搭缩写只读逐字母和中文两段');
+    assertEq(mock.spoken[1].lang, LANG_ZH, '中文释义用中文语音');
     mock.finishNext();
-    assertEq(mock.spoken.slice(0, 3).map(function (s) { return s.text; }), ['A I', '人工智能', 'Artificial Intelligence'], '首个缩写行读法');
-    var idx = -1;
-    for (var i = 0; i < Reader.queue.length; i++) if (Reader.queue[i].text === 'apple') idx = i;
-    assert(idx >= 0, 'apple 在队列中');
-    assertEq(Reader.queue[idx + 1].text, '苹果', 'apple 后接中文释义');
+    assertEq(mock.spoken.length, 2, '读完两段后进入行间停顿');
+    await sleep(760);
+    assertEq(mock.spoken.length, 3, '停顿后读到下一个单词行');
+    assertEq(mock.spoken[2].text, 'apple', '混搭页单词行先读英文原文');
+    mock.finishNext();
+    assertEq(mock.spoken[3].text, '苹果', '单词行英文后接中文释义');
+    assertEq(mock.spoken[3].lang, LANG_ZH, '单词中文使用中文语音');
     Reader.stop();
   });
   await ta('行与行之间停顿 0.75 秒', async function () {
@@ -3161,7 +3179,7 @@ async function runSelfTest() {
     assertEq(Reader.state, 'playing', '混搭朗读状态为 playing');
     assertEq(Reader.view, 'mix', '混搭朗读 view=mix');
     assertEq(Reader.itemId, id, '从选中的混搭行开始');
-    assertEq(mock.spoken[0].text, buildItemSegments(orderedItems('mix')[1])[0].text, '首个片段按该行类型读法');
+    assertEq(mock.spoken[0].text, buildItemSegments(orderedItems('mix')[1], 'mix')[0].text, '首个片段按混搭页该行类型读法');
     assert($('wrap-mix').querySelector('tr.row-reading[data-id="' + id + '"]'), '混搭当前朗读行高亮');
     assert($('read-btn-mix').textContent.indexOf('暂停') >= 0, '混搭朗读按钮变为暂停');
     Reader.stop();
