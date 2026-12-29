@@ -33,11 +33,9 @@
 
 ## 在线使用
 
-### 从 GitHub Pages 安装（本项目当前用途）
+### 从 GitHub Pages 安装（当前线上版本）
 
-如果仓库名为 `word-memory`，开启 GitHub Pages 后的地址通常是：
-
-`https://<你的 GitHub 用户名>.github.io/word-memory/`
+GitHub Pages 已开启，访问地址：<https://hmdsj31.github.io/word-memory/>
 
 用手机 Chrome 打开后，菜单 `⋮` →「安装应用 / 安装并创建快捷方式」。如果桌面没有出现图标，请检查手机的「桌面快捷方式」权限和 Chrome 的「安装应用」网站权限。
 
