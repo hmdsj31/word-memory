@@ -27,10 +27,10 @@ body {
 }
 input, textarea { -webkit-user-select: text; user-select: text; font-family: inherit; font-size: 15px; }
 button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-.table-wrap { overscroll-behavior: contain; }
-
 .view { display: none; }
 .view.active { display: flex; flex-direction: column; min-height: 100%; }
+/* 列表页固定为视口高度：顶部栏/底部工具栏常驻，中间列表成为唯一滚动容器（修复长列表触摸无法滑动） */
+#view-abbr.active, #view-word.active, #view-mix.active { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
 
 /* ===== 通用按钮 ===== */
 .btn {
@@ -61,7 +61,9 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .sort-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 /* ===== 表格区 ===== */
-.table-wrap { flex: 1 1 auto; overflow-y: auto; padding: 8px 10px 16px; }
+.table-wrap { flex: 1 1 0%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 8px 10px 16px; }
+/* 朗读进行中锁定列表：当前朗读行由脚本保持在可视区中上位置；暂停/结束后恢复自由滑动 */
+.table-wrap.reading-locked { overflow-y: hidden; touch-action: none; }
 table.list { width: 100%; max-width: 900px; margin: 0 auto; border-collapse: separate; border-spacing: 0; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 table.list th {
   position: sticky; top: 0; z-index: 1;
@@ -176,6 +178,7 @@ tr.row-reading td { background: #e3f0ff; }
 
 /* ===== 自测 ===== */
 #selftest-root { padding: 16px; font-family: var(--mono); font-size: 13px; background: #0f1419; color: #d7dde5; white-space: pre-wrap; }
+#selftest-root:empty { display: none; } /* 正常使用时不让空的测试容器产生额外页面高度 */
 #selftest-root .tf.pass { color: #7ee2a0; }
 #selftest-root .tf.fail { color: #ff7a7a; }
 #selftest-root .summary { font-weight: 700; font-size: 16px; color: #fff; margin-top: 8px; }
@@ -539,6 +542,12 @@ function toggleRowSelection(view, id) {
   state.readSel[view] = state.readSel[view] === id ? null : id;
   applyRowSelectionClass(view);
 }
+/* 行点击：朗读播放中锁定、不改选行；暂停时允许改选新起点——放弃旧暂停位置回到空闲，再按「朗读」从新选中行开始。 */
+function handleRowSelectClick(view, id) {
+  if (Reader.state === 'playing' && Reader.view === view) return;
+  if (Reader.state === 'paused' && Reader.view === view) Reader.stop();
+  toggleRowSelection(view, id);
+}
 function applyRowSelectionClass(view) {
   var wrap = $('wrap-' + view);
   if (!wrap) return;
@@ -640,7 +649,7 @@ function renderTable(view) {
     if (!state.delMode[view]) {
       tr.addEventListener('click', function (e) {
         if (tr._lpFired) { tr._lpFired = false; return; } // 长按后抑制
-        toggleRowSelection(view, it.entry.id);
+        handleRowSelectClick(view, it.entry.id);
       });
     }
     tbody.appendChild(tr);
@@ -894,7 +903,7 @@ function renderMix() {
       attachLongPress(td2b, function () { if (it.kind === 'abbr') enterFocus(it.entry.id); else openCellEditor('mix', 'word', it.entry, 'zh'); });
       tr2.addEventListener('click', function (e) {
         if (tr2._lpFired) { tr2._lpFired = false; return; }
-        toggleRowSelection('mix', it.entry.id);
+        handleRowSelectClick('mix', it.entry.id);
       });
       tr2.appendChild(td1b); tr2.appendChild(td2b);
       tbody2.appendChild(tr2);
@@ -1577,17 +1586,22 @@ var GAP_BETWEEN_ROWS_MS = 750;
 /* 默认发音引擎：浏览器语音合成。测试中可替换为 Mock 引擎。 */
 function makeDefaultEngine() {
   var ok = (typeof speechSynthesis !== 'undefined') && !!window.speechSynthesis;
+  var currentUtterance = null; // 保持引用，避免部分浏览器回收对象后丢掉 onend
+  if (ok) { try { speechSynthesis.getVoices(); } catch (e) {} } // 触发移动端语音列表异步加载
   return {
     available: ok,
     speak: function (text, lang, onend) {
       if (!ok) { if (onend) onend(); return; }
       var u = new SpeechSynthesisUtterance(text);
       u.lang = lang;
-      u.onend = onend;
-      u.onerror = onend;
-      speechSynthesis.speak(u);
+      var done = false;
+      function finish() { if (done) return; done = true; if (currentUtterance === u) currentUtterance = null; if (onend) onend(); } // onend / onerror 可能都来，只算一次
+      u.onend = finish;
+      u.onerror = finish;
+      currentUtterance = u;
+      try { speechSynthesis.speak(u); } catch (e) { finish(); }
     },
-    cancel: function () { if (ok) { try { speechSynthesis.cancel(); } catch (e) {} } }
+    cancel: function () { currentUtterance = null; if (ok) { try { speechSynthesis.cancel(); } catch (e) {} } }
   };
 }
 
@@ -1606,15 +1620,34 @@ function buildItemSegments(item) {
   ];
 }
 
+var READ_ANCHOR_RATIO = 0.38; // 当前朗读行上沿对齐到列表可视区约 38% 高度处（中上，通常约第 6 行）
+function setReadingScrollLock(view, locked) {
+  if (!view) return;
+  var wrap = $('wrap-' + view);
+  if (wrap) wrap.classList.toggle('reading-locked', !!locked);
+}
+/* 把当前朗读行滚到列表可视区的约中上位置；行推进时保持在同一高度。靠开头/结尾时受滚动边界限制。 */
+function alignReadingRow(wrap, tr) {
+  if (!wrap || !tr || !wrap.clientHeight) return;
+  var wrapRect = wrap.getBoundingClientRect();
+  var rowRect = tr.getBoundingClientRect();
+  var rowContentTop = rowRect.top - wrapRect.top + wrap.scrollTop;
+  var anchorTop = wrap.clientHeight * READ_ANCHOR_RATIO;
+  var maxTop = Math.max(0, wrap.scrollHeight - wrap.clientHeight);
+  var nextTop = Math.max(0, Math.min(maxTop, rowContentTop - anchorTop));
+  if (Math.abs(wrap.scrollTop - nextTop) >= 0.5) wrap.scrollTop = nextTop;
+}
 function highlightReadingRow(itemId) {
   document.querySelectorAll('tr.row-reading').forEach(function (tr) { tr.classList.remove('row-reading'); });
-  if (!itemId || !Reader.view) return;
+  if (!Reader.view) return;
+  setReadingScrollLock(Reader.view, Reader.state === 'playing');
+  if (!itemId) return;
   var wrap = $('wrap-' + Reader.view);
   if (!wrap) return;
   var tr = wrap.querySelector('tr[data-id="' + itemId + '"]');
   if (tr) {
     tr.classList.add('row-reading');
-    try { tr.scrollIntoView({ block: 'nearest' }); } catch (e) { tr.scrollIntoView(); }
+    alignReadingRow(wrap, tr);
   }
 }
 function canRead(view) {
@@ -1652,6 +1685,7 @@ var Reader = {
   pos: 0,
   itemId: null,
   gapTimer: null,
+  generation: 0,       // 每次 start/stop/pause 自增；丢弃取消或暂停后迟到的旧 onend 回调
   onItemStart: null,   // (itemId) => void
 
   isActive: function () { return this.state !== 'idle'; },
@@ -1683,16 +1717,24 @@ var Reader = {
     if (this.pos >= this.queue.length) { this.finish(); return; }
     var seg = this.queue[this.pos];
     var self = this;
+    var gen = this.generation;
     if (seg.itemId !== this.itemId) {
       this.itemId = seg.itemId;
       if (this.onItemStart) { try { this.onItemStart(seg.itemId); } catch (e) {} }
     }
+    var settled = false;
     this.engine.speak(seg.text, seg.lang, function () {
-      if (self.state !== 'playing') return; // cancel 后旧回调不推进
+      if (settled) return; // onend / onerror 重复回调只算一次
+      settled = true;
+      if (self.state !== 'playing' || self.generation !== gen) return; // 取消/暂停后的旧回调不推进队列
       self.pos++;
       if (self.pos >= self.queue.length) { self.finish(); return; }
       if (self.queue[self.pos].itemId !== seg.itemId) {
-        self.gapTimer = setTimeout(function () { self.speakNext(); }, GAP_BETWEEN_ROWS_MS);
+        self.gapTimer = setTimeout(function () {
+          self.gapTimer = null;
+          if (self.state !== 'playing' || self.generation !== gen) return;
+          self.speakNext();
+        }, GAP_BETWEEN_ROWS_MS);
       } else {
         self.speakNext();
       }
@@ -1702,8 +1744,10 @@ var Reader = {
   pause: function () {
     if (this.state !== 'playing') return;
     this.state = 'paused';
+    this.generation++;
     if (this.gapTimer) { clearTimeout(this.gapTimer); this.gapTimer = null; }
     this.engine.cancel();
+    setReadingScrollLock(this.view, false); // 暂停后允许自由滑动、改选起始行
     refreshReadButton(this.view);
   },
 
@@ -1711,18 +1755,20 @@ var Reader = {
     if (this.state !== 'paused') return;
     this.state = 'playing';
     refreshReadButton(this.view);
+    if (this.itemId) highlightReadingRow(this.itemId); // 继续时重新把当前行对齐到中上位置
     this.speakNext();
   },
 
   stop: function () {
     var v = this.view;
+    this.generation++;
     if (this.gapTimer) { clearTimeout(this.gapTimer); this.gapTimer = null; }
     if (this.state !== 'idle') { this.state = 'idle'; this.engine.cancel(); }
     this.queue = [];
     this.pos = 0;
     this.itemId = null;
     this.view = null;
-    if (v) refreshReadButton(v);
+    if (v) { setReadingScrollLock(v, false); refreshReadButton(v); }
     highlightReadingRow(null);
   },
 
@@ -2970,6 +3016,151 @@ async function runSelfTest() {
     assert($('read-btn-word').disabled, '单词空列表禁用');
     goto('mix');
     assert($('read-btn-mix').disabled, '混搭空列表禁用');
+  });
+
+  /* ---------- 缺陷回归：长列表滑动 / 朗读行锚定 / 暂停改选 / 混搭朗读 ---------- */
+  function seedManyWords(n) {
+    Store.reset(); Store.init();
+    var list = [];
+    for (var i = 0; i < n; i++) list.push({ word: 'word' + ('0' + i).slice(-2), zh: '中文释义' + i });
+    Store.addWords(list);
+  }
+  t('列表页固定视口高度，工具栏常驻且表格为独立滚动容器', function () {
+    Reader.stop();
+    seedManyWords(36);
+    state.readSel.word = null; state.delMode.word = false;
+    goto('word');
+    var w = $('wrap-word'), v = $('view-word');
+    assert(w.scrollHeight > w.clientHeight + 100, '长列表在内部滚动：' + w.scrollHeight + ' > ' + w.clientHeight);
+    assert(Math.abs(v.getBoundingClientRect().height - window.innerHeight) <= 2, '列表视图高度等于视口高度：' + v.getBoundingClientRect().height + '/' + window.innerHeight);
+    assertEq(getComputedStyle(w).overflowY, 'auto', '列表容器 overflow-y 为 auto');
+    var barRect = v.querySelector('.bar').getBoundingClientRect();
+    var toolRect = $('toolbar-word').getBoundingClientRect();
+    assert(barRect.top >= -1 && barRect.bottom <= window.innerHeight, '顶部控制栏在视口内');
+    assert(toolRect.top >= 0 && toolRect.bottom <= window.innerHeight + 1, '底部工具栏在视口内');
+    w.scrollTop = 200;
+    assert(w.scrollTop > 0, '滚动列表容器 scrollTop 可改变');
+    assert(document.scrollingElement.scrollHeight <= window.innerHeight + 1, '整页未被长列表撑高：' + document.scrollingElement.scrollHeight);
+    w.scrollTop = 0;
+  });
+  await ta('朗读开始后当前行对齐到可视区约中上位置，并随下一行保持同一锚点', async function () {
+    Reader.stop();
+    seedManyWords(36);
+    state.readSel.word = null; state.sort.word = 'asc'; state.order.word = null;
+    goto('word');
+    var mock = makeMockEngine();
+    Reader.engine = mock;
+    var items = orderedItems('word');
+    Reader.start('word', items[12].entry.id);
+    var w = $('wrap-word');
+    function ratioNow() {
+      var tr = w.querySelector('tr.row-reading');
+      assert(tr, '存在当前朗读高亮行');
+      return (tr.getBoundingClientRect().top - w.getBoundingClientRect().top) / w.clientHeight;
+    }
+    var r1 = ratioNow();
+    assert(Math.abs(r1 - READ_ANCHOR_RATIO) < 0.03, '起始朗读行对齐到约 38% 高度：' + r1);
+    assert(w.classList.contains('reading-locked'), '播放中列表被锁定');
+    assertEq(getComputedStyle(w).overflowY, 'hidden', '播放中 overflow-y 为 hidden');
+    mock.finishNext(); mock.finishNext(); // 读完当前行，进入行间停顿
+    await sleep(800);
+    assertEq(Reader.itemId, items[13].entry.id, '朗读推进到下一行');
+    var r2 = ratioNow();
+    assert(Math.abs(r2 - READ_ANCHOR_RATIO) < 0.03, '下一行仍停在约 38% 高度：' + r2);
+    Reader.pause();
+    assert(!w.classList.contains('reading-locked'), '暂停解除列表滚动锁定');
+    assertEq(getComputedStyle(w).overflowY, 'auto', '暂停后恢复可滚动');
+    w.scrollTop = 0; // 模拟暂停时自由滑到顶部
+    Reader.resume();
+    var r3 = ratioNow();
+    assert(Math.abs(r3 - READ_ANCHOR_RATIO) < 0.03, '继续时重新对齐到同一锚点：' + r3);
+    assert(w.classList.contains('reading-locked'), '继续后重新锁定列表');
+    Reader.stop();
+    assert(!w.classList.contains('reading-locked'), '停止朗读后解除锁定');
+  });
+  t('播放中不改选行；暂停后可选新行并从该行重新开始', function () {
+    Reader.stop();
+    seedData();
+    state.readSel = { abbr: null, word: null, mix: null };
+    state.sort.word = 'asc'; state.order.word = null;
+    goto('word');
+    var mock = makeMockEngine();
+    Reader.engine = mock;
+    var rows = $('wrap-word').querySelectorAll('tbody tr');
+    var idApple = rows[0].getAttribute('data-id'), idBanana = rows[1].getAttribute('data-id');
+    rows[0].click();
+    assertEq(state.readSel.word, idApple, '先选中 apple');
+    $('read-btn-word').click();
+    assertEq(Reader.state, 'playing', '开始朗读');
+    rows[1].click();
+    assertEq(state.readSel.word, idApple, '播放中点击 banana 不改选行');
+    $('read-btn-word').click();
+    assertEq(Reader.state, 'paused', '已暂停');
+    rows[1].click();
+    assertEq(Reader.state, 'idle', '暂停后改选会放弃旧暂停会话');
+    assertEq(state.readSel.word, idBanana, 'banana 成为新的选中行');
+    assert(rows[1].classList.contains('row-selected'), '新选中行高亮');
+    assert($('read-btn-word').textContent.indexOf('继续') < 0 && $('read-btn-word').textContent.indexOf('朗读') >= 0, '按钮回到「朗读」而非继续旧队列');
+    var before = mock.spoken.length;
+    $('read-btn-word').click();
+    assertEq(Reader.state, 'playing', '再次开始朗读');
+    assertEq(mock.spoken[before].text, 'banana', '从新选中的 banana 开始读');
+    assertEq(Reader.itemId, idBanana, '当前朗读项为 banana');
+    Reader.stop();
+  });
+  t('旧朗读会话的迟到回调与重复结束事件不会推进当前朗读', function () {
+    Reader.stop();
+    seedData();
+    state.readSel = { abbr: null, word: null, mix: null };
+    state.sort.mix = 'asc'; state.order.mix = null;
+    goto('word');
+    var cbs = [];
+    var fake = {
+      available: true,
+      speak: function (text, lang, onend) { cbs.push({ text: text, onend: onend }); },
+      cancel: function () { /* 故意保留旧回调：模拟浏览器 cancel 后迟到的 onend/onerror */ }
+    };
+    Reader.engine = fake;
+    Reader.start('word'); // 旧会话从 apple 开始
+    var stale = cbs[0];
+    goto('mix'); // 切页自动 stop 旧会话；旧回调仍可能迟到
+    $('read-btn-mix').click(); // 立即开始混搭朗读
+    assertEq(Reader.state, 'playing', '混搭朗读已开始');
+    assertEq(Reader.view, 'mix', '朗读视图为 mix');
+    var first = cbs[cbs.length - 1];
+    var pos0 = Reader.pos, item0 = Reader.itemId, n0 = cbs.length;
+    stale.onend(); // 旧会话迟到回调
+    assertEq(Reader.pos, pos0, '旧回调不推进朗读位置');
+    assertEq(Reader.itemId, item0, '旧回调不改变当前项');
+    assertEq(cbs.length, n0, '旧回调不触发新的 speak');
+    first.onend(); // 当前会话当前片段的正常结束
+    var pos1 = Reader.pos, n1 = cbs.length;
+    assert(Reader.state !== 'playing' || pos1 > pos0, '当前会话正常推进');
+    first.onend(); // 同一片段的重复结束事件
+    assertEq(Reader.pos, pos1, '重复结束事件不重复推进');
+    assertEq(cbs.length, n1, '重复结束事件不重复 speak');
+    Reader.stop();
+  });
+  t('混搭页底部朗读按钮可点击：选中行高亮并按行类型开始朗读', function () {
+    Reader.stop();
+    seedData();
+    state.readSel = { abbr: null, word: null, mix: null };
+    state.sort.mix = 'asc'; state.order.mix = null; state.mixFocusId = null;
+    goto('mix');
+    var mock = makeMockEngine();
+    Reader.engine = mock;
+    var rows = $('wrap-mix').querySelectorAll('tbody tr');
+    var id = rows[1].getAttribute('data-id');
+    rows[1].click();
+    assertEq(state.readSel.mix, id, '混搭行可点选');
+    $('read-btn-mix').click();
+    assertEq(Reader.state, 'playing', '混搭朗读状态为 playing');
+    assertEq(Reader.view, 'mix', '混搭朗读 view=mix');
+    assertEq(Reader.itemId, id, '从选中的混搭行开始');
+    assertEq(mock.spoken[0].text, buildItemSegments(orderedItems('mix')[1])[0].text, '首个片段按该行类型读法');
+    assert($('wrap-mix').querySelector('tr.row-reading[data-id="' + id + '"]'), '混搭当前朗读行高亮');
+    assert($('read-btn-mix').textContent.indexOf('暂停') >= 0, '混搭朗读按钮变为暂停');
+    Reader.stop();
   });
 
   /* ---------- 汇总 ---------- */

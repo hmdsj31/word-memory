@@ -10,7 +10,7 @@
 'use strict';
 
 var CACHE_PREFIX = 'wordmem-shell-';
-var CACHE_NAME = CACHE_PREFIX + 'v1.1.0-pwa.1';
+var CACHE_NAME = CACHE_PREFIX + 'v1.1.1-pwa.1';
 var SCOPE_URL = new URL('./', self.location.href);
 var INDEX_URL = SCOPE_URL.href;
 var APP_SHELL = [
